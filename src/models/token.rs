@@ -16,3 +16,21 @@ impl Token {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_new_token() {
+        let token = Token::new(
+            "BTC".to_string(),
+            "bitcoin".to_string(),
+            "Bitcoin".to_string(),
+        );
+
+        assert_eq!(token.symbol, "BTC");
+        assert_eq!(token.coingecko_id, "bitcoin");
+        assert_eq!(token.name, "Bitcoin");
+    }
+}
