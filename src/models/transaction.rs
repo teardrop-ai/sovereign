@@ -38,3 +38,28 @@ impl Transaction {
         self.amount * self.price_usd
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::Utc;
+
+    #[test]
+    fn test_new_buy_transaction() {
+        let timestamp = Utc::now();
+        let tx = Transaction::new_buy("BTC".to_string(), 0.5, 50000.0, timestamp);
+
+        assert_eq!(tx.token_symbol, "BTC");
+        assert_eq!(tx.amount, 0.5);
+        assert_eq!(tx.price_usd, 50000.0);
+        assert!(!tx.id.is_empty());
+    }
+
+    #[test]
+    fn test_total_cost() {
+        let timestamp = Utc::now();
+        let tx = Transaction::new_buy("ETH".to_string(), 10.0, 3000.0, timestamp);
+
+        assert_eq!(tx.total_cost(), 30000.0);
+    }
+}
