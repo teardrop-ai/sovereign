@@ -1,0 +1,211 @@
+mod models;
+mod storage;
+mod api;
+mod portfolio;
+
+use anyhow::Result;
+use clap::{Parser, Subcommand};
+use colored::*;
+
+use portfolio::PortfolioManager;
+
+#[derive(Parser)]
+#[command(name = "sovereign")]
+#[command(about = "Private portfolio manager with native position adviser", long_about = None)]
+struct Cli {
+    #[command(subcommand)]
+    command: Commands,
+}
+
+#[derive(Subcommand)]
+enum Commands {
+    /// Add a new token to track
+    AddToken {
+        /// Token symbol (e.g., BTC, ETH)
+        #[arg(short, long)]
+        symbol: String,
+
+        /// CoinGecko ID for the token (e.g., bitcoin, ethereum)
+        #[arg(short, long)]
+        coingecko_id: String,
+
+        /// Token name (e.g., Bitcoin, Ethereum)
+        #[arg(short, long)]
+        name: String,
+    },
+
+    /// Record a buy transaction
+    Buy {
+        /// Token symbol
+        #[arg(short, long)]
+        symbol: String,
+
+        /// Amount of tokens purchased
+        #[arg(short, long)]
+        amount: f64,
+
+        /// Price per token in USD at time of purchase
+        #[arg(short, long)]
+        price: f64,
+    },
+
+    /// Show portfolio summary with current prices
+    Summary,
+
+    /// List all tracked tokens
+    ListTokens,
+
+    /// List all transactions
+    ListTransactions,
+
+    /// Show where portfolio data is stored
+    DataLocation,
+}
+
+fn main() -> Result<()> {
+    let cli = Cli::parse();
+    let mut manager = PortfolioManager::new()?;
+
+    match cli.command {
+        Commands::AddToken {
+            symbol,
+            coingecko_id,
+            name,
+        } => {
+            manager.add_token(symbol.clone(), coingecko_id, name)?;
+            println!(
+                "{}",
+                format!("✓ Token {} added successfully", symbol).green()
+            );
+        }
+
+        Commands::Buy {
+            symbol,
+            amount,
+            price,
+        } => {
+            manager.add_buy_transaction(symbol.clone(), amount, price)?;
+            println!(
+                "{}",
+                format!(
+                    "✓ Recorded purchase of {} {} at ${} per token",
+                    amount, symbol, price
+                )
+                .green()
+            );
+        }
+
+        Commands::Summary => {
+            let summary = manager.get_summary()?;
+
+            if summary.holdings.is_empty() {
+                println!("{}", "No holdings found. Add tokens and record transactions to see your portfolio.".yellow());
+                return Ok(());
+            }
+
+            println!("\n{}", "=== PORTFOLIO SUMMARY ===".bold().cyan());
+            println!();
+
+            for holding in &summary.holdings {
+                println!("{}", format!("{}  ({})", holding.token_symbol, holding.token_name).bold());
+                println!("  Amount: {:.8}", holding.amount);
+                println!("  Avg Buy Price: ${:.2}", holding.average_buy_price);
+                println!("  Current Price: ${:.2}", holding.current_price);
+                println!("  Total Invested: ${:.2}", holding.total_invested);
+                println!("  Current Value: ${:.2}", holding.current_value);
+                
+                let pl_color = if holding.profit_loss >= 0.0 {
+                    Color::Green
+                } else {
+                    Color::Red
+                };
+                
+                println!(
+                    "  Profit/Loss: {} ({:.2}%)",
+                    format!("${:.2}", holding.profit_loss).color(pl_color),
+                    holding.profit_loss_percentage
+                );
+                println!();
+            }
+
+            println!("{}", "--- TOTALS ---".bold());
+            println!("Total Invested: ${:.2}", summary.total_invested);
+            println!("Current Value: ${:.2}", summary.total_current_value);
+            
+            let total_pl_color = if summary.total_profit_loss >= 0.0 {
+                Color::Green
+            } else {
+                Color::Red
+            };
+            
+            println!(
+                "Total Profit/Loss: {} ({:.2}%)",
+                format!("${:.2}", summary.total_profit_loss).color(total_pl_color),
+                summary.total_profit_loss_percentage
+            );
+            println!();
+        }
+
+        Commands::ListTokens => {
+            let tokens = manager.list_tokens();
+
+            if tokens.is_empty() {
+                println!("{}", "No tokens added yet. Use 'add-token' command to add tokens.".yellow());
+                return Ok(());
+            }
+
+            println!("\n{}", "=== TRACKED TOKENS ===".bold().cyan());
+            println!();
+
+            for token in tokens {
+                println!(
+                    "{}  ({})",
+                    token.symbol.bold(),
+                    token.name
+                );
+                println!("  CoinGecko ID: {}", token.coingecko_id);
+                println!();
+            }
+        }
+
+        Commands::ListTransactions => {
+            let transactions = manager.list_transactions();
+
+            if transactions.is_empty() {
+                println!("{}", "No transactions recorded yet. Use 'buy' command to record purchases.".yellow());
+                return Ok(());
+            }
+
+            println!("\n{}", "=== TRANSACTION HISTORY ===".bold().cyan());
+            println!();
+
+            for tx in transactions {
+                let tx_type = match tx.transaction_type {
+                    models::transaction::TransactionType::Buy => "BUY".green(),
+                    models::transaction::TransactionType::Sell => "SELL".red(),
+                };
+
+                println!(
+                    "{} {} {} @ ${:.2} on {}",
+                    tx_type,
+                    tx.amount,
+                    tx.token_symbol.bold(),
+                    tx.price_usd,
+                    tx.timestamp.format("%Y-%m-%d %H:%M:%S UTC")
+                );
+            }
+            println!();
+        }
+
+        Commands::DataLocation => {
+            let data_location = manager.get_data_location();
+            println!("\n{}", "=== DATA LOCATION ===".bold().cyan());
+            println!("Portfolio data is stored locally at:");
+            println!("{}", data_location.display().to_string().green());
+            println!("\n{}", "All data is kept private and never sent to external servers.".italic());
+            println!();
+        }
+    }
+
+    Ok(())
+}
