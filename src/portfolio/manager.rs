@@ -34,6 +34,8 @@ pub struct HoldingSummary {
     pub profit_loss: f64,
     pub profit_loss_percentage: f64,
     pub portfolio_percentage: f64,
+    pub realized_gain: f64,
+    pub total_cost_basis: f64,
 }
 
 impl PortfolioManager {
@@ -202,6 +204,8 @@ impl PortfolioManager {
                 profit_loss,
                 profit_loss_percentage,
                 portfolio_percentage,
+                realized_gain: hwp.holding.realized_gain,
+                total_cost_basis: hwp.holding.total_cost_basis,
             });
 
             total_invested += hwp.holding.total_invested;

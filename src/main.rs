@@ -189,6 +189,24 @@ fn main() -> Result<()> {
                     format!("${:.2}", holding.profit_loss).color(pl_color),
                     holding.profit_loss_percentage
                 );
+                
+                if holding.realized_gain != 0.0 {
+                    let rg_color = if holding.realized_gain >= 0.0 {
+                        Color::Green
+                    } else {
+                        Color::Red
+                    };
+                    println!(
+                        "  Realized Gain: {} ({:.2}%)",
+                        format!("${:.2}", holding.realized_gain).color(rg_color),
+                        if holding.total_cost_basis > 0.0 {
+                            (holding.realized_gain / holding.total_cost_basis) * 100.0
+                        } else {
+                            0.0
+                        }
+                    );
+                }
+                
                 println!();
             }
 
