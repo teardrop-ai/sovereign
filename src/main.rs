@@ -49,6 +49,21 @@ enum Commands {
         price: f64,
     },
 
+    /// Record a sell transaction
+    Sell {
+        /// Token symbol
+        #[arg(short, long)]
+        symbol: String,
+
+        /// Amount of tokens to sell
+        #[arg(short, long)]
+        amount: f64,
+
+        /// Price per token in USD at time of sale
+        #[arg(short, long)]
+        price: f64,
+    },
+
     /// Show portfolio summary with current prices
     Summary,
 
@@ -60,6 +75,9 @@ enum Commands {
 
     /// Show where portfolio data is stored
     DataLocation,
+
+    /// Clear all portfolio data (tokens and transactions)
+    ClearPortfolio,
 }
 
 fn main() -> Result<()> {
@@ -95,11 +113,56 @@ fn main() -> Result<()> {
             );
         }
 
+        Commands::Sell {
+            symbol,
+            amount,
+            price,
+        } => {
+            let (realized_gain, gain_percentage) = manager.add_sell_transaction(symbol.clone(), amount, price)?;
+            let gain_color = if realized_gain >= 0.0 {
+                Color::Green
+            } else {
+                Color::Red
+            };
+            println!(
+                "{}",
+                format!(
+                    "✓ Recorded sale of {} {} at ${} per token",
+                    amount, symbol, price
+                )
+                .green()
+            );
+            println!(
+                "  Net Return: {} ({:.2}%)",
+                format!("${:.2}", realized_gain).color(gain_color),
+                gain_percentage
+            );
+        }
+
         Commands::Summary => {
             let summary = manager.get_summary()?;
 
             if summary.holdings.is_empty() {
                 println!("{}", "No holdings found. Add tokens and record transactions to see your portfolio.".yellow());
+                
+                // Still show realized gains if any
+                if summary.realized_gains.total_proceeds > 0.0 {
+                    println!();
+                    println!("{}", "--- REALIZED GAINS ---".bold());
+                    let rg_color = if summary.realized_gains.net_gain >= 0.0 {
+                        Color::Green
+                    } else {
+                        Color::Red
+                    };
+                    println!(
+                        "Net Realized Gain: {} ({:.2}%)",
+                        format!("${:.2}", summary.realized_gains.net_gain).color(rg_color),
+                        summary.realized_gains.gain_percentage
+                    );
+                    println!("Total Proceeds: ${:.2}", summary.realized_gains.total_proceeds);
+                    println!("Total Cost Basis: ${:.2}", summary.realized_gains.total_cost_basis);
+                    println!();
+                }
                 return Ok(());
             }
 
@@ -109,6 +172,7 @@ fn main() -> Result<()> {
             for holding in &summary.holdings {
                 println!("{}", format!("{}  ({})", holding.token_symbol, holding.token_name).bold());
                 println!("  Amount: {:.8}", holding.amount);
+                println!("  Portfolio %: {:.2}%", holding.portfolio_percentage);
                 println!("  Avg Buy Price: ${:.2}", holding.average_buy_price);
                 println!("  Current Price: ${:.2}", holding.current_price);
                 println!("  Total Invested: ${:.2}", holding.total_invested);
@@ -143,6 +207,24 @@ fn main() -> Result<()> {
                 format!("${:.2}", summary.total_profit_loss).color(total_pl_color),
                 summary.total_profit_loss_percentage
             );
+            
+            // Show realized gains if any
+            if summary.realized_gains.total_proceeds > 0.0 {
+                println!();
+                println!("{}", "--- REALIZED GAINS ---".bold());
+                let rg_color = if summary.realized_gains.net_gain >= 0.0 {
+                    Color::Green
+                } else {
+                    Color::Red
+                };
+                println!(
+                    "Net Realized Gain: {} ({:.2}%)",
+                    format!("${:.2}", summary.realized_gains.net_gain).color(rg_color),
+                    summary.realized_gains.gain_percentage
+                );
+                println!("Total Proceeds: ${:.2}", summary.realized_gains.total_proceeds);
+                println!("Total Cost Basis: ${:.2}", summary.realized_gains.total_cost_basis);
+            }
             println!();
         }
 
@@ -204,6 +286,14 @@ fn main() -> Result<()> {
             println!("{}", data_location.display().to_string().green());
             println!("\n{}", "All data is kept private and never sent to external servers.".italic());
             println!();
+        }
+
+        Commands::ClearPortfolio => {
+            manager.clear_portfolio()?;
+            println!(
+                "{}",
+                "✓ Portfolio cleared successfully. All tokens and transactions have been removed.".green()
+            );
         }
     }
 
