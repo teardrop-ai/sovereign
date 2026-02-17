@@ -173,8 +173,8 @@ fn main() -> Result<()> {
                 println!("{}", format!("{}  ({})", holding.token_symbol, holding.token_name).bold());
                 println!("  Amount: {:.8}", holding.amount);
                 println!("  Portfolio %: {:.2}%", holding.portfolio_percentage);
-                println!("  Avg Buy Price: ${:.15}", holding.average_buy_price);
-                println!("  Current Price: ${:.15}", holding.current_price);
+                println!("  Avg Buy Price: ${}", format!("{:.15}", holding.average_buy_price).trim_end_matches('0').trim_end_matches('.'));
+                println!("  Current Price: ${}", format!("{:.15}", holding.current_price).trim_end_matches('0').trim_end_matches('.'));
                 println!("  Total Invested: ${:.2}", holding.total_invested);
                 println!("  Current Value: ${:.2}", holding.current_value);
                 
