@@ -61,7 +61,17 @@ sovereign buy --symbol BTC --amount 0.5 --price 45000
 sovereign buy --symbol ETH --amount 10 --price 3000
 ```
 
-### 3. View Portfolio Summary
+### 3. Record Sell Transactions
+
+Record when you sell tokens and see your realized gains/losses:
+
+```bash
+sovereign sell --symbol BTC --amount 0.25 --price 50000
+```
+
+This immediately shows your net return (dollar amount and percentage) based on your average buy price.
+
+### 4. View Portfolio Summary
 
 See your current portfolio value with real-time prices:
 
@@ -71,11 +81,13 @@ sovereign summary
 
 This displays:
 - Holdings for each token
+- Portfolio percentage for each token
 - Average buy price vs. current price
 - Total invested vs. current value
 - Profit/loss (both absolute and percentage)
+- Realized gains from sales (if any)
 
-### 4. List All Tokens
+### 5. List All Tokens
 
 View all tokens you're tracking:
 
@@ -83,7 +95,7 @@ View all tokens you're tracking:
 sovereign list-tokens
 ```
 
-### 5. View Transaction History
+### 6. View Transaction History
 
 Review all your recorded transactions:
 
@@ -91,12 +103,20 @@ Review all your recorded transactions:
 sovereign list-transactions
 ```
 
-### 6. Find Data Location
+### 7. Find Data Location
 
 Check where your portfolio data is stored:
 
 ```bash
 sovereign data-location
+```
+
+### 8. Clear Portfolio
+
+Remove all tokens and transactions:
+
+```bash
+sovereign clear-portfolio
 ```
 
 ## Data Storage
@@ -121,7 +141,6 @@ This file contains:
 ## Roadmap
 
 Future enhancements planned:
-- 📉 Support for sell transactions
 - 📊 Historical portfolio value tracking
 - 💹 Tax reporting features
 - 🎨 Terminal UI (TUI) mode
