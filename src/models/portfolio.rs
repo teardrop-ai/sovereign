@@ -27,6 +27,24 @@ pub struct RealizedGains {
     pub gain_percentage: f64,
 }
 
+#[derive(Debug, Clone, Default)]
+struct HoldingAccumulator {
+    amount: f64,
+    total_cost: f64,
+    realized_gain: f64,
+    cost_basis_sold: f64,
+}
+
+impl HoldingAccumulator {
+    fn avg_buy_price(&self) -> f64 {
+        if self.amount > 0.0 {
+            self.total_cost / self.amount
+        } else {
+            0.0
+        }
+    }
+}
+
 impl Portfolio {
     pub fn new() -> Self {
         Self {
@@ -43,49 +61,48 @@ impl Portfolio {
         self.transactions.push(transaction);
     }
 
-    pub fn get_holdings(&self) -> HashMap<String, Holding> {
-        // Track: (amount, total_cost_of_buys, realized_gain, total_cost_basis_sold)
-        let mut holdings: HashMap<String, (f64, f64, f64, f64)> = HashMap::new();
+    fn calculate_holdings_accumulator(&self) -> HashMap<String, HoldingAccumulator> {
+        let mut holdings: HashMap<String, HoldingAccumulator> = HashMap::new();
 
         for tx in &self.transactions {
-            let entry = holdings.entry(tx.token_symbol.clone()).or_insert((0.0, 0.0, 0.0, 0.0));
+            let entry = holdings.entry(tx.token_symbol.clone()).or_default();
             match tx.transaction_type {
                 super::transaction::TransactionType::Buy => {
-                    entry.0 += tx.amount;
-                    entry.1 += tx.total_cost();
+                    entry.amount += tx.amount;
+                    entry.total_cost += tx.total_cost();
                 }
                 super::transaction::TransactionType::Sell => {
-                    // Calculate average buy price at time of sell
-                    let avg_buy_price = if entry.0 > 0.0 { entry.1 / entry.0 } else { 0.0 };
+                    let avg_buy_price = entry.avg_buy_price();
                     let cost_basis = tx.amount * avg_buy_price;
                     let proceeds = tx.total_cost();
                     let gain = proceeds - cost_basis;
                     
-                    entry.0 -= tx.amount;
-                    // Reduce total invested proportionally
-                    entry.1 -= cost_basis;
-                    // Track realized gain
-                    entry.2 += gain;
-                    // Track total cost basis sold
-                    entry.3 += cost_basis;
+                    entry.amount -= tx.amount;
+                    entry.total_cost -= cost_basis;
+                    entry.realized_gain += gain;
+                    entry.cost_basis_sold += cost_basis;
                 }
             }
         }
 
         holdings
+    }
+
+    pub fn get_holdings(&self) -> HashMap<String, Holding> {
+        self.calculate_holdings_accumulator()
             .into_iter()
-            .filter(|(_, (amount, _, _, _))| *amount > 0.0)
-            .filter_map(|(symbol, (amount, invested, realized_gain, cost_basis_sold))| {
+            .filter(|(_, acc)| acc.amount > 0.0)
+            .filter_map(|(symbol, acc)| {
                 self.tokens.get(&symbol).map(|token| {
                     (
                         symbol.clone(),
                         Holding {
                             token: token.clone(),
-                            amount,
-                            average_buy_price: if amount > 0.0 { invested / amount } else { 0.0 },
-                            total_invested: invested,
-                            realized_gain,
-                            total_cost_basis: cost_basis_sold,
+                            amount: acc.amount,
+                            average_buy_price: acc.avg_buy_price(),
+                            total_invested: acc.total_cost,
+                            realized_gain: acc.realized_gain,
+                            total_cost_basis: acc.cost_basis_sold,
                         },
                     )
                 })
@@ -97,25 +114,24 @@ impl Portfolio {
         let mut total_proceeds = 0.0;
         let mut total_cost_basis = 0.0;
         
-        // Track average cost per token for cost basis calculation
-        let mut avg_costs: HashMap<String, (f64, f64)> = HashMap::new(); // (amount, total_cost)
+        let mut accumulators: HashMap<String, HoldingAccumulator> = HashMap::new();
         
         for tx in &self.transactions {
-            let entry = avg_costs.entry(tx.token_symbol.clone()).or_insert((0.0, 0.0));
+            let entry = accumulators.entry(tx.token_symbol.clone()).or_default();
             match tx.transaction_type {
                 super::transaction::TransactionType::Buy => {
-                    entry.0 += tx.amount;
-                    entry.1 += tx.total_cost();
+                    entry.amount += tx.amount;
+                    entry.total_cost += tx.total_cost();
                 }
                 super::transaction::TransactionType::Sell => {
-                    let avg_price = if entry.0 > 0.0 { entry.1 / entry.0 } else { 0.0 };
+                    let avg_price = entry.avg_buy_price();
                     let cost_basis = tx.amount * avg_price;
                     
                     total_proceeds += tx.total_cost();
                     total_cost_basis += cost_basis;
                     
-                    entry.0 -= tx.amount;
-                    entry.1 -= cost_basis;
+                    entry.amount -= tx.amount;
+                    entry.total_cost -= cost_basis;
                 }
             }
         }

@@ -148,8 +148,15 @@ impl PortfolioManager {
         let prices = self.api_client.get_prices(&coingecko_ids)?;
 
         // First pass: calculate total current value for portfolio percentage
+        struct HoldingWithPrice {
+            symbol: String,
+            holding: crate::models::portfolio::Holding,
+            current_price: f64,
+            current_value: f64,
+        }
+        
         let mut total_current_value_first_pass = 0.0;
-        let mut holding_values: Vec<(String, crate::models::portfolio::Holding, f64, f64)> = Vec::new();
+        let mut holding_values: Vec<HoldingWithPrice> = Vec::new();
         
         for (symbol, holding) in &holdings {
             let current_price = prices
@@ -159,41 +166,46 @@ impl PortfolioManager {
 
             let current_value = holding.amount * current_price;
             total_current_value_first_pass += current_value;
-            holding_values.push((symbol.clone(), holding.clone(), current_price, current_value));
+            holding_values.push(HoldingWithPrice {
+                symbol: symbol.clone(),
+                holding: holding.clone(),
+                current_price,
+                current_value,
+            });
         }
 
         let mut holding_summaries = Vec::new();
         let mut total_invested = 0.0;
         let mut total_current_value = 0.0;
 
-        for (symbol, holding, current_price, current_value) in holding_values {
-            let profit_loss = current_value - holding.total_invested;
-            let profit_loss_percentage = if holding.total_invested > 0.0 {
-                (profit_loss / holding.total_invested) * 100.0
+        for hwp in holding_values {
+            let profit_loss = hwp.current_value - hwp.holding.total_invested;
+            let profit_loss_percentage = if hwp.holding.total_invested > 0.0 {
+                (profit_loss / hwp.holding.total_invested) * 100.0
             } else {
                 0.0
             };
             let portfolio_percentage = if total_current_value_first_pass > 0.0 {
-                (current_value / total_current_value_first_pass) * 100.0
+                (hwp.current_value / total_current_value_first_pass) * 100.0
             } else {
                 0.0
             };
 
             holding_summaries.push(HoldingSummary {
-                token_symbol: symbol.clone(),
-                token_name: holding.token.name.clone(),
-                amount: holding.amount,
-                average_buy_price: holding.average_buy_price,
-                current_price,
-                total_invested: holding.total_invested,
-                current_value,
+                token_symbol: hwp.symbol.clone(),
+                token_name: hwp.holding.token.name.clone(),
+                amount: hwp.holding.amount,
+                average_buy_price: hwp.holding.average_buy_price,
+                current_price: hwp.current_price,
+                total_invested: hwp.holding.total_invested,
+                current_value: hwp.current_value,
                 profit_loss,
                 profit_loss_percentage,
                 portfolio_percentage,
             });
 
-            total_invested += holding.total_invested;
-            total_current_value += current_value;
+            total_invested += hwp.holding.total_invested;
+            total_current_value += hwp.current_value;
         }
 
         let total_profit_loss = total_current_value - total_invested;
