@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 const COINGECKO_API_BASE: &str = "https://api.coingecko.com/api/v3";
+const ETHEREUM_ID: &str = "ethereum";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct CoinPrice {
@@ -23,7 +24,7 @@ impl CoinGeckoClient {
         Ok(Self { client })
     }
 
-    pub fn get_prices(&self, coingecko_ids: &[String]) -> Result<HashMap<String, f64>> {
+    fn fetch_prices(&self, coingecko_ids: &[String]) -> Result<HashMap<String, f64>> {
         if coingecko_ids.is_empty() {
             return Ok(HashMap::new());
         }
@@ -46,5 +47,17 @@ impl CoinGeckoClient {
             .into_iter()
             .map(|(id, price)| (id, price.usd))
             .collect())
+    }
+
+    pub fn get_prices_with_eth(&self, coingecko_ids: &[String]) -> Result<(HashMap<String, f64>, f64)> {
+        let mut all_ids: Vec<String> = coingecko_ids.to_vec();
+        if !all_ids.iter().any(|id| id == ETHEREUM_ID) {
+            all_ids.push(ETHEREUM_ID.to_string());
+        }
+
+        let prices = self.fetch_prices(&all_ids)?;
+        let eth_price_usd = prices.get(ETHEREUM_ID).copied().unwrap_or(0.0);
+
+        Ok((prices, eth_price_usd))
     }
 }

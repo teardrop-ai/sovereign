@@ -4,6 +4,7 @@ use chrono::Utc;
 use crate::api::CoinGeckoClient;
 use crate::models::{Portfolio, Token, Transaction};
 use crate::models::portfolio::RealizedGains;
+use crate::storage::history::{PriceCheckEntry, PriceHistoryStore};
 use crate::storage::LocalStorage;
 
 pub struct PortfolioManager {
@@ -17,6 +18,8 @@ pub struct PortfolioSummary {
     pub holdings: Vec<HoldingSummary>,
     pub total_invested: f64,
     pub total_current_value: f64,
+    pub total_current_value_eth: f64,
+    pub eth_price_usd: f64,
     pub total_profit_loss: f64,
     pub total_profit_loss_percentage: f64,
     pub realized_gains: RealizedGains,
@@ -26,6 +29,7 @@ pub struct PortfolioSummary {
 pub struct HoldingSummary {
     pub token_symbol: String,
     pub token_name: String,
+    pub coingecko_id: String,
     pub amount: f64,
     pub average_buy_price: f64,
     pub current_price: f64,
@@ -136,6 +140,8 @@ impl PortfolioManager {
                 holdings: Vec::new(),
                 total_invested: 0.0,
                 total_current_value: 0.0,
+                total_current_value_eth: 0.0,
+                eth_price_usd: 0.0,
                 total_profit_loss: 0.0,
                 total_profit_loss_percentage: 0.0,
                 realized_gains,
@@ -147,7 +153,7 @@ impl PortfolioManager {
             .map(|h| h.token.coingecko_id.clone())
             .collect();
 
-        let prices = self.api_client.get_prices(&coingecko_ids)?;
+        let (prices, eth_price_usd) = self.api_client.get_prices_with_eth(&coingecko_ids)?;
 
         // First pass: calculate total current value for portfolio percentage
         struct HoldingWithPrice {
@@ -196,6 +202,7 @@ impl PortfolioManager {
             holding_summaries.push(HoldingSummary {
                 token_symbol: hwp.symbol.clone(),
                 token_name: hwp.holding.token.name.clone(),
+                coingecko_id: hwp.holding.token.coingecko_id.clone(),
                 amount: hwp.holding.amount,
                 average_buy_price: hwp.holding.average_buy_price,
                 current_price: hwp.current_price,
@@ -212,6 +219,13 @@ impl PortfolioManager {
             total_current_value += hwp.current_value;
         }
 
+        // Sort descending by current USD value (largest position first)
+        holding_summaries.sort_by(|a, b| {
+            b.current_value
+                .partial_cmp(&a.current_value)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+
         let total_profit_loss = total_current_value - total_invested;
         let total_profit_loss_percentage = if total_invested > 0.0 {
             (total_profit_loss / total_invested) * 100.0
@@ -219,10 +233,44 @@ impl PortfolioManager {
             0.0
         };
 
+        let total_current_value_eth = if eth_price_usd > 0.0 {
+            total_current_value / eth_price_usd
+        } else {
+            0.0
+        };
+
+        // Log this price check to the local history database
+        let now = Utc::now();
+        let history_entries: Vec<PriceCheckEntry> = holding_summaries
+            .iter()
+            .map(|h| PriceCheckEntry {
+                timestamp: now,
+                token_symbol: h.token_symbol.clone(),
+                coingecko_id: h.coingecko_id.clone(),
+                price_usd: h.current_price,
+                price_eth: if eth_price_usd > 0.0 {
+                    h.current_price / eth_price_usd
+                } else {
+                    0.0
+                },
+            })
+            .collect();
+
+        match PriceHistoryStore::new(self.storage.get_data_dir()) {
+            Ok(history_store) => {
+                if let Err(e) = history_store.log_price_check(&history_entries) {
+                    eprintln!("Warning: failed to log price history: {}", e);
+                }
+            }
+            Err(e) => eprintln!("Warning: failed to open price history store: {}", e),
+        }
+
         Ok(PortfolioSummary {
             holdings: holding_summaries,
             total_invested,
             total_current_value,
+            total_current_value_eth,
+            eth_price_usd,
             total_profit_loss,
             total_profit_loss_percentage,
             realized_gains,
@@ -245,3 +293,4 @@ impl PortfolioManager {
         self.storage.save_portfolio(&self.portfolio)
     }
 }
+
