@@ -29,7 +29,7 @@ cd Sovereign
 cargo build --release
 ```
 
-The compiled binary will be available at `target/release/sovereign`.
+The compiled binary will be available at  .
 
 ### Installing
 
@@ -37,6 +37,12 @@ To install the binary to your system:
 
 ```bash
 cargo install --path .
+```
+
+For dev, use:
+
+```bash
+cargo build ./target/debug/sovereign.exe summary --totals-only
 ```
 
 ## Usage

@@ -64,8 +64,7 @@ enum Commands {
         price: f64,
     },
 
-    /// Show portfolio summary with current prices
-    Summary,
+
 
     /// List all tracked tokens
     ListTokens,
@@ -75,6 +74,17 @@ enum Commands {
 
     /// Show where portfolio data is stored
     DataLocation,
+
+    /// Show portfolio summary with current prices
+    Summary {
+        /// Show only portfolio totals without individual holdings
+        #[arg(long)]
+        totals_only: bool,
+
+        /// Show portfolio distribution as a colored segmented bar chart
+        #[arg(long)]
+        distribution: bool,
+    },
 
     /// Clear all portfolio data (tokens and transactions)
     ClearPortfolio,
@@ -139,8 +149,13 @@ fn main() -> Result<()> {
             );
         }
 
-        Commands::Summary => {
+        Commands::Summary { totals_only, distribution } => {
             let summary = manager.get_summary()?;
+
+            if distribution {
+                portfolio::chart::render_distribution_chart(&summary.holdings);
+                return Ok(());
+            }
 
             if summary.holdings.is_empty() {
                 println!("{}", "No holdings found. Add tokens and record transactions to see your portfolio.".yellow());
@@ -169,7 +184,8 @@ fn main() -> Result<()> {
             println!("\n{}", "=== PORTFOLIO SUMMARY ===".bold().cyan());
             println!();
 
-            for holding in &summary.holdings {
+            if !totals_only {
+                for holding in &summary.holdings {
                 println!("{}", format!("{}  ({})", holding.token_symbol, holding.token_name).bold());
                 println!("  Amount: {:.8}", holding.amount);
                 println!("  Portfolio %: {:.2}%", holding.portfolio_percentage);
@@ -207,7 +223,8 @@ fn main() -> Result<()> {
                     );
                 }
                 
-                println!();
+                    println!();
+                }
             }
 
             println!("{}", "--- TOTALS ---".bold());
