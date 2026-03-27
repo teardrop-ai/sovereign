@@ -25,7 +25,7 @@ pub struct PortfolioSummary {
     pub realized_gains: RealizedGains,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct HoldingSummary {
     pub token_symbol: String,
     pub token_name: String,

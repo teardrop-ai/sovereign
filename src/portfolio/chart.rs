@@ -30,8 +30,17 @@ pub fn render_distribution_chart(holdings: &[HoldingSummary]) {
         return;
     }
 
+    // Defensive sort: ensure holdings are sorted by current_value descending (largest position first).
+    // While manager.rs should already sort, this ensures chart rendering is independent and robust.
+    let mut sorted_holdings = holdings.to_vec();
+    sorted_holdings.sort_by(|a, b| {
+        b.current_value
+            .partial_cmp(&a.current_value)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+
     // Compute segment widths from percentages
-    let mut segments: Vec<(usize, &HoldingSummary)> = holdings
+    let mut segments: Vec<(usize, &HoldingSummary)> = sorted_holdings
         .iter()
         .map(|h| {
             let width = (h.portfolio_percentage / 100.0 * CHART_WIDTH as f64).round() as usize;
@@ -62,7 +71,7 @@ pub fn render_distribution_chart(holdings: &[HoldingSummary]) {
     println!();
 
     // Print legend with colored square + symbol, name, percentage, value
-    for (i, holding) in holdings.iter().enumerate() {
+    for (i, holding) in sorted_holdings.iter().enumerate() {
         let color = COLORS[i % COLORS.len()];
         let square = "■".color(color);
         println!(
