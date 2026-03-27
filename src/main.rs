@@ -2,6 +2,7 @@ mod models;
 mod storage;
 mod api;
 mod portfolio;
+mod server;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
@@ -88,6 +89,21 @@ enum Commands {
 
     /// Clear all portfolio data (tokens and transactions)
     ClearPortfolio,
+
+    /// Start the local API server for remote portfolio access
+    Serve {
+        /// Port to listen on
+        #[arg(short, long, default_value = "7777")]
+        port: u16,
+
+        /// Hosted mode: automatically check and record prices at this interval (seconds)
+        #[arg(short, long)]
+        interval: Option<u64>,
+
+        /// Generate and save a fresh API key before starting
+        #[arg(long)]
+        reset_key: bool,
+    },
 }
 
 fn main() -> Result<()> {
@@ -229,7 +245,13 @@ fn main() -> Result<()> {
 
             println!("{}", "--- TOTALS ---".bold());
             println!("Total Invested: ${:.2}", summary.total_invested);
-            println!("Current Value: ${:.2}", summary.total_current_value);
+            println!("Current Value:  ${:.2}", summary.total_current_value);
+            if summary.eth_price_usd > 0.0 {
+                println!(
+                    "Current Value:  {:.6} ETH  (1 ETH = ${:.2})",
+                    summary.total_current_value_eth, summary.eth_price_usd
+                );
+            }
             
             let total_pl_color = if summary.total_profit_loss >= 0.0 {
                 Color::Green
@@ -329,6 +351,11 @@ fn main() -> Result<()> {
                 "{}",
                 "✓ Portfolio cleared successfully. All tokens and transactions have been removed.".green()
             );
+        }
+
+        Commands::Serve { port, interval, reset_key } => {
+            let rt = tokio::runtime::Runtime::new()?;
+            rt.block_on(server::run_server(port, interval, reset_key))?;
         }
     }
 
