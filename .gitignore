@@ -24,3 +24,10 @@ target
 # Added by cargo
 
 /target
+
+# Runtime portfolio data
+portfolio.json
+transactions.jsonl
+history.db
+api_key.txt
+portfolio.lock.db

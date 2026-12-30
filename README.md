@@ -219,7 +219,7 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 
 ## License
 
-This project is open source. Please check the repository for license details.
+Licensed under the MIT License. See [LICENSE](LICENSE).
 
 ## Disclaimer
 

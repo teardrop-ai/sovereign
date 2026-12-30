@@ -117,7 +117,7 @@ chmod 600 ~/.local/share/sovereign/api_key.txt
 ## Compliance
 
 ### Data Protection
-✅ **GDPR Compliant**: No personal data collected; only public price lookups are transmitted
+✅ **Data minimization**: No personal data collected; only public price lookups are transmitted
 ✅ **Privacy-First**: Portfolio data and price history remain local
 ✅ **Transparent**: Clear documentation about data storage locations and the optional API
 
@@ -137,8 +137,8 @@ The Sovereign portfolio manager has been designed with security and privacy as p
 - Keeps all sensitive data local
 - Uses secure communication channels (HTTPS)
 - Leverages Rust's safety guarantees
-- Has no known security vulnerabilities
+- No known vulnerabilities at the time of this review; report suspected issues privately
 
-**Security Status**: ✅ SECURE for intended use case
+**Security Status**: Reviewed for the intended use case; see considerations above.
 
 Last Updated: 2026-12-29
