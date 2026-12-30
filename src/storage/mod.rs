@@ -1,5 +1,5 @@
-pub mod local;
 pub mod history;
+pub mod local;
 
-pub use local::LocalStorage;
 pub use history::PriceHistoryStore;
+pub use local::LocalStorage;

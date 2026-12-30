@@ -5,8 +5,8 @@ use rust_decimal::Decimal;
 use std::collections::HashMap;
 
 use crate::api::CoinGeckoClient;
-use crate::models::{Portfolio, Token, Transaction};
 use crate::models::portfolio::RealizedGains;
+use crate::models::{Portfolio, Token, Transaction};
 use crate::storage::history::{PriceCheckEntry, PriceHistoryStore};
 use crate::storage::LocalStorage;
 
@@ -70,6 +70,11 @@ impl PortfolioManager {
 
     pub fn add_token(&mut self, symbol: String, coingecko_id: String, name: String) -> Result<()> {
         let token = Token::new(symbol, coingecko_id, name);
+        let stored = token.clone();
+        self.storage.mutate_snapshot(move |portfolio| {
+            portfolio.add_token(stored);
+            Ok(())
+        })?;
         self.portfolio.add_token(token);
         Ok(())
     }
@@ -80,9 +85,13 @@ impl PortfolioManager {
         amount: Decimal,
         price_usd: Decimal,
     ) -> Result<()> {
-        if !self.portfolio.tokens.contains_key(&token_symbol) {
-            anyhow::bail!("Token {} not found in portfolio. Please add the token first.", token_symbol);
-        }
+        let (transaction, _) = self.storage.append_transaction_from(move |portfolio| {
+            if !portfolio.tokens.contains_key(&token_symbol) {
+                anyhow::bail!(
+                    "Token {} not found in portfolio. Please add the token first.",
+                    token_symbol
+                );
+            }
 
             Ok((
                 Transaction::new_buy(token_symbol, amount, price_usd, Utc::now()),
@@ -97,12 +106,16 @@ impl PortfolioManager {
     pub fn add_sell_transaction(
         &mut self,
         token_symbol: String,
-        amount: f64,
-        price_usd: f64,
-    ) -> Result<(f64, f64)> {
-        if !self.portfolio.tokens.contains_key(&token_symbol) {
-            anyhow::bail!("Token {} not found in portfolio. Please add the token first.", token_symbol);
-        }
+        amount: Decimal,
+        price_usd: Decimal,
+    ) -> Result<(Decimal, f64)> {
+        let (transaction, result) = self.storage.append_transaction_from(move |portfolio| {
+            if !portfolio.tokens.contains_key(&token_symbol) {
+                anyhow::bail!(
+                    "Token {} not found in portfolio. Please add the token first.",
+                    token_symbol
+                );
+            }
 
             let holdings = portfolio.get_holdings();
             let current_holding = holdings.get(&token_symbol);
@@ -137,6 +150,10 @@ impl PortfolioManager {
     }
 
     pub fn clear_portfolio(&mut self) -> Result<()> {
+        self.storage.mutate_snapshot(|portfolio| {
+            portfolio.clear();
+            Ok(())
+        })?;
         self.portfolio.clear();
         Ok(())
     }
@@ -228,8 +245,8 @@ impl PortfolioManager {
                 total_invested: hwp.holding.total_invested,
                 current_value: hwp.current_value,
                 profit_loss,
-                profit_loss_percentage,
-                portfolio_percentage,
+                profit_loss_percentage: percentage(profit_loss, hwp.holding.total_invested),
+                portfolio_percentage: percentage(hwp.current_value, total_current_value_first_pass),
                 realized_gain: hwp.holding.realized_gain,
                 total_cost_basis: hwp.holding.total_cost_basis,
             });

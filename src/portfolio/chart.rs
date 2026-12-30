@@ -23,8 +23,7 @@ pub fn render_distribution_chart(holdings: &[HoldingSummary]) {
     if holdings.is_empty() {
         println!(
             "{}",
-            "No holdings found. Add tokens and record transactions to see your portfolio."
-                .yellow()
+            "No holdings found. Add tokens and record transactions to see your portfolio.".yellow()
         );
         println!();
         return;

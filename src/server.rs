@@ -127,11 +127,17 @@ fn with_state(
 
 async fn handle_rejection(err: Rejection) -> Result<impl Reply, std::convert::Infallible> {
     let (code, message) = if err.find::<Unauthorized>().is_some() {
-        (StatusCode::UNAUTHORIZED, "Unauthorized – invalid or missing X-API-Key header".to_string())
+        (
+            StatusCode::UNAUTHORIZED,
+            "Unauthorized – invalid or missing X-API-Key header".to_string(),
+        )
     } else if let Some(e) = err.find::<InternalError>() {
         (StatusCode::INTERNAL_SERVER_ERROR, e.0.clone())
     } else if err.find::<warp::reject::MethodNotAllowed>().is_some() {
-        (StatusCode::METHOD_NOT_ALLOWED, "Method not allowed".to_string())
+        (
+            StatusCode::METHOD_NOT_ALLOWED,
+            "Method not allowed".to_string(),
+        )
     } else {
         (StatusCode::NOT_FOUND, "Not found".to_string())
     };
@@ -428,18 +434,18 @@ pub async fn run_server(
         .and(warp::path!("api" / "history"))
         .and(with_auth(api_key.clone()))
         .and(warp::query::<std::collections::HashMap<String, String>>())
-        .and_then(|params: std::collections::HashMap<String, String>| async move {
-            let symbol = params.get("symbol").cloned();
-            match tokio::task::spawn_blocking(move || build_history_response(symbol)).await {
-                Ok(Ok(resp)) => Ok(warp::reply::json(&resp)),
-                Ok(Err(e)) => Err(warp::reject::custom(InternalError(e.to_string()))),
-                Err(e) => Err(warp::reject::custom(InternalError(e.to_string()))),
-            }
-        });
+        .and_then(
+            |params: std::collections::HashMap<String, String>| async move {
+                let symbol = params.get("symbol").cloned();
+                match tokio::task::spawn_blocking(move || build_history_response(symbol)).await {
+                    Ok(Ok(resp)) => Ok(warp::reply::json(&resp)),
+                    Ok(Err(e)) => Err(warp::reject::custom(InternalError(e.to_string()))),
+                    Err(e) => Err(warp::reject::custom(InternalError(e.to_string()))),
+                }
+            },
+        );
 
-    let routes = portfolio_route
-        .or(history_route)
-        .recover(handle_rejection);
+    let routes = portfolio_route.or(history_route).recover(handle_rejection);
 
     warp::serve(routes).run((bind, port)).await;
 

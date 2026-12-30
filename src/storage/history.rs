@@ -84,7 +84,8 @@ impl PriceHistoryStore {
                 "SELECT timestamp, token_symbol, coingecko_id, price_usd, price_eth
                  FROM price_checks WHERE token_symbol = ?1 ORDER BY timestamp DESC",
             )?;
-            let rows: Vec<_> = stmt.query_map(params![s], map_row)?
+            let rows: Vec<_> = stmt
+                .query_map(params![s], map_row)?
                 .filter_map(|r| r.ok())
                 .filter_map(parse_entry)
                 .collect();
@@ -94,7 +95,8 @@ impl PriceHistoryStore {
                 "SELECT timestamp, token_symbol, coingecko_id, price_usd, price_eth
                  FROM price_checks ORDER BY timestamp DESC",
             )?;
-            let rows: Vec<_> = stmt.query_map([], map_row)?
+            let rows: Vec<_> = stmt
+                .query_map([], map_row)?
                 .filter_map(|r| r.ok())
                 .filter_map(parse_entry)
                 .collect();
@@ -132,7 +134,9 @@ fn prune(conn: &Connection, cutoff: &str, max_rows: i64) -> Result<usize> {
     Ok(by_age + by_count)
 }
 
-fn parse_entry((ts_str, token_symbol, coingecko_id, price_usd, price_eth): RowTuple) -> Option<PriceCheckEntry> {
+fn parse_entry(
+    (ts_str, token_symbol, coingecko_id, price_usd, price_eth): RowTuple,
+) -> Option<PriceCheckEntry> {
     Some(PriceCheckEntry {
         timestamp: ts_str.parse::<DateTime<Utc>>().ok()?,
         token_symbol,

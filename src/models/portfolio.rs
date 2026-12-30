@@ -175,7 +175,11 @@ mod tests {
     #[test]
     fn test_add_token() {
         let mut portfolio = Portfolio::new();
-        let token = Token::new("BTC".to_string(), "bitcoin".to_string(), "Bitcoin".to_string());
+        let token = Token::new(
+            "BTC".to_string(),
+            "bitcoin".to_string(),
+            "Bitcoin".to_string(),
+        );
 
         portfolio.add_token(token.clone());
 
@@ -216,7 +220,11 @@ mod tests {
     #[test]
     fn test_get_holdings_single_buy() {
         let mut portfolio = Portfolio::new();
-        let token = Token::new("BTC".to_string(), "bitcoin".to_string(), "Bitcoin".to_string());
+        let token = Token::new(
+            "BTC".to_string(),
+            "bitcoin".to_string(),
+            "Bitcoin".to_string(),
+        );
         portfolio.add_token(token);
 
         let tx = Transaction::new_buy(
@@ -239,7 +247,11 @@ mod tests {
     #[test]
     fn test_get_holdings_multiple_buys() {
         let mut portfolio = Portfolio::new();
-        let token = Token::new("BTC".to_string(), "bitcoin".to_string(), "Bitcoin".to_string());
+        let token = Token::new(
+            "BTC".to_string(),
+            "bitcoin".to_string(),
+            "Bitcoin".to_string(),
+        );
         portfolio.add_token(token);
 
         let tx1 = Transaction::new_buy(
@@ -269,7 +281,11 @@ mod tests {
     #[test]
     fn test_get_holdings_with_sell() {
         let mut portfolio = Portfolio::new();
-        let token = Token::new("BTC".to_string(), "bitcoin".to_string(), "Bitcoin".to_string());
+        let token = Token::new(
+            "BTC".to_string(),
+            "bitcoin".to_string(),
+            "Bitcoin".to_string(),
+        );
         portfolio.add_token(token);
 
         let tx1 = Transaction::new_buy(
