@@ -2,15 +2,15 @@
 
 ## Overview
 
-This document outlines the security considerations and measures implemented in the Sovereign portfolio manager.
+This document outlines the security considerations and measures implemented in the Sovereign portfolio manager, including the optional local API used from phones and tablets.
 
 ## Security Analysis
 
 ### Data Privacy
-✅ **SECURE**: All portfolio data is stored locally in JSON format
-- Linux: `~/.local/share/sovereign/portfolio.json`
-- Windows: `%LOCALAPPDATA%\sovereign\portfolio.json`
-- No data is ever sent to external servers (except public price queries)
+✅ **SECURE**: Portfolio data and price history are stored locally
+- Linux: `~/.local/share/sovereign/` (`portfolio.json`, `history.db`, `api_key.txt`)
+- Windows: `%LOCALAPPDATA%\sovereign\` (`portfolio.json`, `history.db`, `api_key.txt`)
+- Only public price queries leave the device; transaction details are not sent
 
 ### External API Communication
 ✅ **SECURE**: Limited to read-only price data from CoinGecko
@@ -25,14 +25,15 @@ This document outlines the security considerations and measures implemented in t
 - CLI arguments are parsed and validated by the `clap` library
 - Type safety enforced by Rust's type system
 - Numeric values for amounts and prices are properly typed as `f64`
-- String inputs for symbols and names are validated
+- The portfolio manager rejects unknown token symbols and sells larger than current holdings
+- Token names/symbols are stored as supplied; there is no additional format validation
 
 ### File System Operations
 ✅ **SECURE**: Safe file operations with error handling
 - Directory creation uses safe Rust filesystem APIs
-- JSON serialization/deserialization with `serde`
-- Proper error handling for all file operations
-- No arbitrary file path access - only predetermined data directory
+- JSON serialization/deserialization with `serde`; SQLite access via bundled `rusqlite`
+- Proper error handling for file and database operations
+- No arbitrary file path access - only the predetermined data directory
 
 ### Dependency Security
 ✅ **SECURE**: All dependencies are from trusted sources
@@ -43,6 +44,8 @@ This document outlines the security considerations and measures implemented in t
   - `clap` - CLI parsing (100M+ downloads)
   - `tokio` - Async runtime (120M+ downloads)
   - `chrono` - Date/time handling (95M+ downloads)
+  - `rusqlite` - Bundled SQLite
+  - `warp` - HTTP server framework
 
 ### Code Quality
 ✅ **SECURE**: Rust's memory safety guarantees
@@ -51,14 +54,22 @@ This document outlines the security considerations and measures implemented in t
 - Thread safety enforced at compile time
 - No unsafe code blocks used
 
+## Local API Server
+
+`sovereign serve` binds to `0.0.0.0` and exposes read-only `GET /api/portfolio` and `GET /api/history` endpoints. Requests must include `X-API-Key`, generated and stored in plaintext in `api_key.txt`.
+
+⚠️ **The server uses plain HTTP, not HTTPS.** API keys and portfolio data travel unencrypted over the network. Use it only on a trusted LAN or behind a VPN/tunnel such as Tailscale; never port-forward it directly to the public internet. Rotate the key with `sovereign serve --reset-key` if it may have leaked.
+
 ## Potential Security Considerations
 
 ### 1. File Permissions
-**Consideration**: Portfolio data file is created with default OS permissions.
+**Consideration**: `portfolio.json`, `history.db`, and `api_key.txt` are created with default OS permissions.
 
 **Mitigation**: On Unix-like systems, files in `~/.local/share` are typically owned by the user with mode 644 (readable by others). Users concerned about privacy should:
 ```bash
 chmod 600 ~/.local/share/sovereign/portfolio.json
+chmod 600 ~/.local/share/sovereign/history.db
+chmod 600 ~/.local/share/sovereign/api_key.txt
 ```
 
 **Future Enhancement**: Could set restrictive permissions programmatically on file creation.
@@ -93,24 +104,25 @@ chmod 600 ~/.local/share/sovereign/portfolio.json
 ✅ Cross-platform path handling (Linux/Windows)
 
 ### Automated Testing
-✅ 9 unit tests covering core data models
+✅ Unit tests covering models, storage, and portfolio logic
 ✅ Clean compilation with `cargo clippy`
 ✅ No compiler warnings
 
 ## Compliance
 
 ### Data Protection
-✅ **GDPR Compliant**: No personal data collected or transmitted
-✅ **Privacy-First**: All data stored locally
-✅ **Transparent**: Clear documentation about data storage location
+✅ **GDPR Compliant**: No personal data collected; only public price lookups are transmitted
+✅ **Privacy-First**: Portfolio data and price history remain local
+✅ **Transparent**: Clear documentation about data storage locations and the optional API
 
 ## Recommendations for Users
 
-1. **Backup Your Data**: Regularly backup `portfolio.json`
+1. **Backup Your Data**: Regularly back up `portfolio.json` and `history.db`
 2. **Secure Your System**: Ensure your computer has proper security measures
-3. **File Permissions**: Consider restricting file permissions on sensitive data
-4. **Updates**: Keep the application updated for any security patches
-5. **Verify Source**: Only download from official repository
+3. **File Permissions**: Restrict permissions on `api_key.txt` and portfolio files
+4. **Protect the API**: Keep `serve` on a trusted network; rotate the key if exposed
+5. **Updates**: Keep the application updated for any security patches
+6. **Verify Source**: Only download from the official repository
 
 ## Conclusion
 
@@ -123,4 +135,4 @@ The Sovereign portfolio manager has been designed with security and privacy as p
 
 **Security Status**: ✅ SECURE for intended use case
 
-Last Updated: 2026-02-16
+Last Updated: 2026-12-29

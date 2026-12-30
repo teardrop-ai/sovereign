@@ -16,6 +16,8 @@ Portfolio data is stored locally at:
 All data is kept private and never sent to external servers.
 ```
 
+Portfolio data stays local; price lookups do go to CoinGecko. See [README.md](README.md#privacy--security).
+
 ## Step 2: Add Your First Token
 
 Let's add Bitcoin to track:
@@ -131,6 +133,35 @@ BTC  (Bitcoin)
 ...
 ```
 
+## Step 8: Record a Sale
+
+Sell part of the BTC position and see the realized gain:
+
+```bash
+$ sovereign sell --symbol BTC --amount 0.25 --price 50000
+✓ Recorded sale of 0.25 BTC at $50000 per token
+  Net Return: $1000.00 (4.35%)
+```
+
+`summary` now includes a `REALIZED GAINS` section, and `list-transactions` labels the row as `SELL`.
+
+## Step 9: Check the Portfolio From a Phone
+
+On the computer holding the portfolio, start the local API:
+
+```bash
+$ sovereign serve --port 7777 --interval 300
+```
+
+Copy the printed API key, then allow inbound TCP 7777 on the host's private network. From the phone, use an HTTP client that supports custom headers:
+
+```bash
+curl -H 'X-API-Key: <key>' http://<host-lan-ip>:7777/api/portfolio
+curl -H 'X-API-Key: <key>' 'http://<host-lan-ip>:7777/api/history?symbol=BTC'
+```
+
+The API is read-only JSON. It uses plain HTTP, so keep it on a trusted LAN or VPN/tunnel; do not expose it publicly. See [README.md](README.md#mobile-access).
+
 ## Popular CoinGecko IDs
 
 Here are some common cryptocurrencies and their CoinGecko IDs:
@@ -158,7 +189,8 @@ To find any token's CoinGecko ID:
 1. **Regular Updates**: Run `sovereign summary` regularly to track your portfolio's performance
 2. **Backup Your Data**: The portfolio file is stored locally, so back it up regularly
 3. **Multiple Purchases**: If you use dollar-cost averaging (buying the same token at different prices), Sovereign automatically calculates your average buy price
-4. **Privacy**: Your transaction data never leaves your computer - only price lookups are made to CoinGecko
+4. **Price History**: Each `summary` or `/api/portfolio` call records prices in `history.db`; `serve --interval 300` also checks prices every five minutes
+5. **Privacy**: Your transaction data never leaves your computer - only price lookups are made to CoinGecko
 
 ## Troubleshooting
 

@@ -6,25 +6,28 @@
 Sovereign/
 ├── src/
 │   ├── main.rs                 # CLI entry point and command handling
+│   ├── server.rs               # Warp-based local HTTP API
 │   ├── models/                 # Data models
 │   │   ├── mod.rs
-│   │   ├── token.rs           # Token representation
-│   │   ├── transaction.rs     # Transaction model with buy/sell types
-│   │   └── portfolio.rs       # Portfolio and holdings logic
-│   ├── storage/               # Local data persistence
+│   │   ├── token.rs            # Token representation
+│   │   ├── transaction.rs      # Transaction model with buy/sell types
+│   │   └── portfolio.rs        # Portfolio, holdings, and realized gains
+│   ├── storage/                # Local data persistence
 │   │   ├── mod.rs
-│   │   └── local.rs          # JSON file-based storage
-│   ├── api/                   # External API clients
+│   │   ├── local.rs            # JSON portfolio storage
+│   │   └── history.rs          # SQLite price history
+│   ├── api/                    # External API clients
 │   │   ├── mod.rs
-│   │   └── coingecko.rs      # CoinGecko price API client
-│   └── portfolio/             # Portfolio management
+│   │   └── coingecko.rs        # CoinGecko price API client
+│   └── portfolio/              # Portfolio management
 │       ├── mod.rs
-│       └── manager.rs         # High-level portfolio operations
-├── Cargo.toml                 # Rust dependencies
-├── README.md                  # User documentation
-├── QUICKSTART.md              # Quick start guide with examples
-├── SECURITY.md                # Security analysis and considerations
-└── demo.sh                    # Demo script
+│       ├── manager.rs          # High-level portfolio operations
+│       └── chart.rs            # Terminal distribution chart
+├── Cargo.toml                  # Rust dependencies
+├── README.md                   # User documentation
+├── QUICKSTART.md               # Quick start guide with examples
+├── SECURITY.md                 # Security analysis and considerations
+└── demo.sh                     # Demo script
 ```
 
 ## Module Architecture
@@ -62,9 +65,15 @@ Handles local data persistence:
 - Uses OS-specific data directories:
   - Linux: `~/.local/share/sovereign/`
   - Windows: `%LOCALAPPDATA%\sovereign\`
-- Serializes portfolio to JSON format
+- Serializes portfolio to `portfolio.json`
 - Creates data directory if it doesn't exist
 - Loads portfolio on startup (creates new if none exists)
+
+**PriceHistoryStore** (`history.rs`)
+- Stores timestamped price checks in `history.db` using SQLite
+- Records USD and ETH prices for each tracked token
+- Supports querying all history or filtering by token symbol
+- Written whenever `get_summary()` succeeds
 
 ### 3. API (`src/api/`)
 
@@ -86,7 +95,9 @@ Business logic layer:
 - Public interface for portfolio operations:
   - `add_token()` - Register a new token to track
   - `add_buy_transaction()` - Record a purchase
-  - `get_summary()` - Calculate portfolio value with current prices
+  - `add_sell_transaction()` - Record a sale and calculate realized gain
+  - `clear_portfolio()` - Remove all tokens and transactions
+  - `get_summary()` - Calculate portfolio value with current prices and log history
   - `list_tokens()` - Show all tracked tokens
   - `list_transactions()` - Show transaction history
   - `get_data_location()` - Show where data is stored
@@ -102,13 +113,26 @@ Command-line interface:
 
 Built with `clap` crate for robust argument parsing:
 - `add-token` - Add a token to track
-- `buy` - Record a buy transaction
-- `summary` - Show portfolio with P&L
+- `buy` / `sell` - Record transactions and calculate gains
+- `summary` - Show portfolio with P&L; `--totals-only` or `--distribution` change output
 - `list-tokens` - Show tracked tokens
 - `list-transactions` - Show transaction history
 - `data-location` - Show data storage location
+- `clear-portfolio` - Remove all portfolio data
+- `serve` - Start the local HTTP API (`--port`, `--interval`, `--reset-key`)
 
 Uses `colored` crate for enhanced terminal output.
+
+### 6. Local API Server (`src/server.rs`)
+
+Built with `warp` and Tokio:
+- `GET /api/portfolio` — current holdings, USD/ETH totals, and P&L
+- `GET /api/history[?symbol=BTC]` — recorded price checks
+- Requires the `X-API-Key` header; the key is stored in `api_key.txt`
+- Binds to `0.0.0.0`, enabling same-LAN phone/tablet access
+- `--interval <seconds>` periodically calls `get_summary()` to record prices
+- Read-only: no endpoints mutate portfolio data
+- Plain HTTP only; use a trusted LAN or VPN/tunnel, not public exposure
 
 ## Data Flow
 
@@ -127,15 +151,15 @@ LocalStorage::save_portfolio()
 Disk (portfolio.json)
 ```
 
-### Recording a Buy
+### Recording a Transaction
 ```
 User Input (CLI)
     ↓
 main.rs (parse args)
     ↓
-PortfolioManager::add_buy_transaction()
+PortfolioManager::add_buy_transaction() / add_sell_transaction()
     ↓
-Transaction::new_buy() [generates UUID]
+Transaction::new_buy() / new_sell() [generates UUID]
     ↓
 Portfolio::add_transaction()
     ↓
@@ -146,27 +170,30 @@ Disk (portfolio.json)
 
 ### Viewing Summary
 ```
-User Request (CLI)
+User Request (CLI or GET /api/portfolio)
     ↓
 PortfolioManager::get_summary()
     ↓
 Portfolio::get_holdings() [calculate positions]
     ↓
-CoinGeckoClient::get_prices() [fetch current prices]
+CoinGeckoClient::get_prices_with_eth() [fetch current prices]
     ↓
 Calculate P&L for each holding
     ↓
-Display formatted output
+PriceHistoryStore::log_price_check()
+    ↓
+Disk (history.db)
+    ↓
+Display formatted output or JSON response
 ```
 
 ## Design Decisions
 
-### Why JSON for Storage?
-- Human-readable format
-- Easy to backup and restore
-- No database setup required
-- Built-in serialization with `serde`
-- Cross-platform compatibility
+### Why JSON + SQLite for Storage?
+- `portfolio.json` is human-readable, easy to back up, and needs no database setup
+- `history.db` handles frequent, timestamped price observations efficiently
+- Both stay in the same OS-specific data directory
+- `serde` and bundled `rusqlite` keep deployment simple
 
 ### Why CoinGecko API?
 - Free tier with no API key required
@@ -183,30 +210,27 @@ Display formatted output
 - Great CLI ecosystem (clap, colored)
 - Native binaries (no runtime required)
 
-### Why Blocking I/O?
-- Simpler code for CLI application
-- No need for async complexity in this use case
+### Why Blocking I/O in the Price Client?
+- Simpler code for CLI commands and API route handlers
+- Price fetches run in `spawn_blocking` tasks when called from the server
 - Sequential command execution is natural for CLI
 
 ## Future Enhancement Possibilities
 
 ### Short Term
-1. **Sell Transactions** - Support recording sales
-2. **Price Alerts** - Notify when tokens reach target prices
-3. **Export/Import** - Backup/restore functionality
-4. **Multiple Portfolios** - Track separate portfolios
+1. **Price Alerts** - Notify when tokens reach target prices
+2. **Export/Import** - Backup/restore functionality
+3. **Multiple Portfolios** - Track separate portfolios
 
 ### Medium Term
-1. **Historical Tracking** - Track portfolio value over time
-2. **Tax Reports** - Generate tax documents
-3. **Charts** - Terminal-based charts for price history
-4. **Custom Price Sources** - Support multiple APIs
+1. **Tax Reports** - Generate tax documents from transactions
+2. **Price History Charting** - Visualize the recorded SQLite history
+3. **Custom Price Sources** - Support multiple APIs
 
 ### Long Term
 1. **TUI Mode** - Full terminal UI interface
-2. **Web Dashboard** - Optional local web interface
-3. **Mobile Companion** - Read-only mobile app
-4. **DeFi Integration** - Track DEX positions
+2. **Native Mobile Companion** - Purpose-built app using the HTTP API
+3. **DeFi Integration** - Track DEX positions
 
 ## Testing Strategy
 
@@ -237,8 +261,9 @@ Display formatted output
 - `clap` - CLI parsing
 - `colored` - Terminal colors
 - `dirs` - OS directories
-- `uuid` - Unique IDs
-- `tokio` - Async runtime (for reqwest)
+- `uuid` - Unique IDs and API keys
+- `rusqlite` - Bundled SQLite for price history
+- `warp` + `tokio` - Async HTTP server
 
 All dependencies are from crates.io and are widely used in the Rust ecosystem.
 
@@ -247,9 +272,10 @@ All dependencies are from crates.io and are widely used in the Rust ecosystem.
 See [SECURITY.md](SECURITY.md) for comprehensive security analysis.
 
 **Key Points:**
-- No sensitive data transmitted to external servers
 - Only public price data fetched from CoinGecko
-- Local storage with OS-standard permissions
+- Portfolio and price history remain local
+- `serve` exposes read-only JSON over plain HTTP with an `X-API-Key`
+- Local storage uses OS-standard permissions; restrict `api_key.txt` on shared systems
 - No unsafe code used
 - Rust's memory safety guarantees
 
@@ -269,6 +295,7 @@ See [SECURITY.md](SECURITY.md) for comprehensive security analysis.
 - ✅ Windows 10/11
 - ✅ macOS (should work, not explicitly tested)
 - ✅ Other Unix-like systems (BSD, etc.)
+- ⚠️ Android/iOS: no native binary; use the LAN HTTP API from a mobile client
 
 ### Rust Version
 - Minimum: Rust 1.70

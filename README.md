@@ -4,16 +4,18 @@ Private portfolio manager with native position adviser
 
 ## Overview
 
-Sovereign is a privacy-focused cryptocurrency portfolio manager designed to run entirely on your local machine. Track your token purchases, monitor gains and losses, and calculate your portfolio's current value - all without your data ever leaving your computer.
+Sovereign is a privacy-focused cryptocurrency portfolio manager. Track token purchases and sales, monitor gains and losses, and calculate your portfolio's current value. Calculations and portfolio data stay on your machine; only public price lookups go to CoinGecko.
 
 ## Features
 
-- 🔒 **Privacy First**: All data is stored locally on your machine. No external servers, no data sharing.
-- 💰 **Portfolio Tracking**: Log your token purchases and track your holdings
-- 📊 **Real-time Prices**: Fetches current market prices from CoinGecko API
-- 📈 **Gains/Loss Calculation**: Automatically calculates profit/loss based on your purchase prices vs. current market prices
-- 🖥️ **Cross-platform**: Works on both Linux and Windows
-- ⚡ **Fast & Lightweight**: Written in Rust for optimal performance
+- 🔒 **Privacy First**: Portfolio data, price history, and the local API key stay on your machine
+- 💰 **Portfolio Tracking**: Log buys and sells and track current holdings
+- 📊 **Real-time Prices**: Fetches current market prices from CoinGecko
+- 📈 **Gains/Loss Calculation**: Unrealized and realized P&L, with USD and ETH totals
+- 📉 **Price History**: Records price checks locally in SQLite
+- 🖥️ **Cross-platform**: Works on Linux and Windows (macOS likely works but is untested)
+- 📱 **LAN API**: Optional authenticated, read-only HTTP API for phone/tablet access
+- ⚡ **Fast & Lightweight**: Written in Rust
 
 ## Installation
 
@@ -29,7 +31,7 @@ cd Sovereign
 cargo build --release
 ```
 
-The compiled binary will be available at  .
+The compiled binary will be at `target/release/sovereign` on Linux/macOS or `target\release\sovereign.exe` on Windows.
 
 ### Installing
 
@@ -39,10 +41,10 @@ To install the binary to your system:
 cargo install --path .
 ```
 
-For dev, use:
+For development, use `cargo run --`:
 
 ```bash
-cargo build ./target/debug/sovereign.exe summary --totals-only
+cargo run -- summary --totals-only
 ```
 
 ## Usage
@@ -86,12 +88,19 @@ sovereign summary
 ```
 
 This displays:
-- Holdings for each token
+- Holdings for each token, sorted by current value
 - Portfolio percentage for each token
 - Average buy price vs. current price
-- Total invested vs. current value
+- Total invested vs. current value, in USD and ETH
 - Profit/loss (both absolute and percentage)
 - Realized gains from sales (if any)
+
+Useful flags:
+
+```bash
+sovereign summary --totals-only     # totals only, no per-token rows
+sovereign summary --distribution    # colored segmented bar chart of allocation
+```
 
 ### 5. List All Tokens
 
@@ -125,33 +134,63 @@ Remove all tokens and transactions:
 sovereign clear-portfolio
 ```
 
+### 9. Start the Local API (for phone access)
+
+```bash
+sovereign serve --port 7777 --interval 300
+```
+
+`serve` binds to all interfaces and prints the API key. See [Mobile access](#mobile-access) before using it.
+
 ## Data Storage
 
-All portfolio data is stored locally in a JSON file:
+All data is stored in the OS-specific application data directory:
 
-- **Linux**: `~/.local/share/sovereign/portfolio.json`
-- **Windows**: `%LOCALAPPDATA%\sovereign\portfolio.json`
+- **Linux**: `~/.local/share/sovereign/`
+- **Windows**: `%LOCALAPPDATA%\sovereign\`
 
-This file contains:
-- Your tracked tokens
-- Transaction history (buys/sells)
-- No sensitive private keys or API credentials
+Files:
+- `portfolio.json` — tracked tokens and buy/sell transactions
+- `history.db` — SQLite price checks recorded by `summary`, `/api/portfolio`, or `serve --interval`
+- `api_key.txt` — generated key used by `serve` (only created after starting the server)
+
+No private keys, wallet addresses, or CoinGecko credentials are stored.
+
+## Mobile access
+
+Sovereign's CLI runs on the host computer, not natively on Android/iOS. To check a portfolio from a phone:
+
+1. On the host, run `sovereign serve --port 7777 --interval 300` and copy the printed API key.
+2. Find the host's LAN IP (`ipconfig` on Windows; `hostname -I` on Linux/macOS) and allow inbound TCP 7777 on the private network.
+3. On the phone, use an HTTP client that can set a custom header (a browser alone cannot set `X-API-Key`):
+
+```bash
+curl -H 'X-API-Key: <key>' http://<host-lan-ip>:7777/api/portfolio
+curl -H 'X-API-Key: <key>' 'http://<host-lan-ip>:7777/api/history?symbol=BTC'
+```
+
+`/api/portfolio` returns current holdings, totals, P&L, and ETH values; `/api/history` returns recorded price checks. Both are read-only GET endpoints.
+
+The server uses plain HTTP and binds `0.0.0.0`. Use it only on trusted LANs or behind a VPN/tunnel such as Tailscale. Do not port-forward it to the public internet. Use `sovereign serve --reset-key` if the key may have leaked.
 
 ## Privacy & Security
 
 - ✅ All calculations are performed locally on your machine
-- ✅ Portfolio data is stored only on your local filesystem
-- ✅ The only external API call is to fetch current token prices from CoinGecko (public, free API)
-- ✅ No personal data, wallet addresses, or transaction details are ever sent to external servers
+- ✅ Portfolio data and price history are stored only on your local filesystem
+- ✅ The only external API call fetches public token prices from CoinGecko
+- ✅ No personal data, wallet addresses, or transaction details are sent to CoinGecko
+- ⚠️ `serve` exposes the read-only API over HTTP; protect the key and restrict the network
+
+See [SECURITY.md](SECURITY.md) for details.
 
 ## Roadmap
 
 Future enhancements planned:
-- 📊 Historical portfolio value tracking
 - 💹 Tax reporting features
 - 🎨 Terminal UI (TUI) mode
-- 📱 Export/import functionality
+- 📦 Export/import functionality
 - 🔔 Price alerts
+- 📱 Native mobile companion app
 
 ## Contributing
 

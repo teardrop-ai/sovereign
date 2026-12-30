@@ -2,258 +2,127 @@
 
 ## Project: Sovereign - Private Portfolio Manager
 
-**Status**: ✅ COMPLETE
+**Status**: Implemented CLI, local storage, price history, and optional LAN API.
 
-**Date**: February 16, 2026
+**Original implementation date**: 2026-02-16  
+**Documentation refreshed**: 2026-12-29
 
 ---
 
 ## Overview
 
-Successfully implemented a complete private cryptocurrency portfolio manager in Rust that meets all specified requirements. The application is production-ready, well-documented, and fully tested.
+Sovereign is a Rust cryptocurrency portfolio manager. It records buys and sells, calculates unrealized and realized P&L, fetches current prices from CoinGecko, and stores all portfolio data locally. An optional read-only HTTP server lets a phone or tablet check the portfolio over a trusted LAN or VPN.
 
-## Requirements Fulfillment
-
-### ✅ Core Requirements
-
-| Requirement | Status | Implementation |
-|------------|--------|----------------|
-| Rust language | ✅ Complete | Rust 1.93.0, Edition 2021 |
-| Linux support | ✅ Complete | Tested and working |
-| Windows support | ✅ Complete | Cross-platform paths and builds |
-| CoinGecko API | ✅ Complete | HTTPS client with blocking I/O |
-| Client-side calculations | ✅ Complete | All math done locally |
-| User logs token buys | ✅ Complete | CLI buy command with validation |
-| Tracks gains/losses | ✅ Complete | Real-time P&L calculation |
-| Local storage only | ✅ Complete | JSON files, no external transmission |
-
-### ✅ Features Implemented
+## Implemented Features
 
 1. **Token Management**
-   - Add tokens to track with CoinGecko IDs
-   - List all tracked tokens
-   - Persistent storage
+   - Add tokens with symbol, name, and CoinGecko ID
+   - List tracked tokens
 
 2. **Transaction Logging**
-   - Record buy transactions
-   - Timestamp and unique ID for each transaction
-   - Transaction history viewing
+   - Record buys and sells with amount and USD price
+   - Validate token existence and sufficient holdings before selling
+   - Show realized gain and percentage after a sale
+   - List transaction history with buy/sell labels
 
 3. **Portfolio Analysis**
-   - Calculate current holdings from transactions
-   - Fetch real-time prices from CoinGecko
-   - Compute average buy prices (dollar-cost averaging)
-   - Calculate profit/loss (absolute and percentage)
-   - Total portfolio value and P&L
+   - Calculate holdings from transaction history
+   - Fetch current USD prices from CoinGecko, plus ETH price for conversion
+   - Calculate average buy price, allocation, current value, unrealized P&L, and realized gains
+   - Show totals in USD and ETH
+   - Render a colored allocation chart with `summary --distribution`
 
-4. **Privacy & Security**
-   - Local-only data storage
-   - No sensitive data transmission
-   - Comprehensive security documentation
+4. **Local Persistence**
+   - `portfolio.json`: tokens and transactions
+   - `history.db`: timestamped USD/ETH price checks logged by successful summaries
+   - `api_key.txt`: generated key for the HTTP server
 
-5. **User Experience**
-   - Clean CLI interface with clap
-   - Colored terminal output
-   - Helpful error messages
-   - Data location transparency
+5. **Local HTTP API**
+   - `GET /api/portfolio`: holdings, totals, and P&L as JSON
+   - `GET /api/history[?symbol=BTC]`: recorded price checks
+   - `X-API-Key` header authentication
+   - `serve --interval <seconds>` periodically records prices in the background
+   - `serve --reset-key` rotates the API key
 
-## Technical Implementation
+6. **User Experience**
+   - `clap`-based CLI with colored output
+   - Cross-platform data directories for Linux and Windows
+   - Local data-location reporting
 
-### Architecture
+## Commands
+
+| Command | Purpose |
+|---|---|
+| `add-token` | Register a token to track |
+| `buy` | Record a purchase |
+| `sell` | Record a sale and show realized return |
+| `summary` | Show holdings and P&L; `--totals-only` or `--distribution` change output |
+| `list-tokens` | Show tracked tokens |
+| `list-transactions` | Show transaction history |
+| `data-location` | Show the local data directory |
+| `clear-portfolio` | Remove all portfolio data |
+| `serve` | Start the read-only HTTP API |
+
+## Architecture
 
 ```
-Sovereign/
-├── Models          - Token, Transaction, Portfolio data structures
-├── Storage         - JSON file persistence in OS data directory
-├── API             - CoinGecko HTTP client for price data
-├── Portfolio       - Business logic for portfolio management
-└── CLI             - Command-line interface with 6 commands
+CLI (main.rs)
+    ↓
+PortfolioManager (portfolio/manager.rs)
+    ├── LocalStorage (storage/local.rs) → portfolio.json
+    ├── PriceHistoryStore (storage/history.rs) → history.db
+    ├── CoinGeckoClient (api/coingecko.rs) → public price API
+    └── chart.rs → allocation display
+
+HTTP API (server.rs) → GET /api/portfolio, GET /api/history
 ```
 
-### Commands Implemented
+The server is built with `warp` and Tokio. Price fetching uses `reqwest` blocking I/O inside blocking tasks. All portfolio calculations remain local.
 
-1. `add-token` - Register new cryptocurrency to track
-2. `buy` - Record purchase transaction
-3. `summary` - Show portfolio value with P&L
-4. `list-tokens` - Display tracked tokens
-5. `list-transactions` - Show transaction history
-6. `data-location` - Show data storage location
+## Technology Stack
 
-### Technology Stack
-
-- **Language**: Rust 1.93.0
-- **CLI**: clap 4.5
-- **HTTP**: reqwest 0.11 (blocking)
-- **Serialization**: serde + serde_json
-- **Date/Time**: chrono 0.4
-- **Terminal**: colored 2.0
-- **Error Handling**: anyhow 1.0
-- **IDs**: uuid 1.0
+- Rust 2021 edition
+- CLI: `clap`, `colored`
+- Serialization: `serde`, `serde_json`
+- HTTP: `reqwest` for CoinGecko, `warp` for the local API
+- Async runtime: `tokio`
+- Storage: `rusqlite` (bundled SQLite) for price history
+- Utilities: `chrono`, `dirs`, `anyhow`, `uuid`
 
 ## Testing
 
-### Unit Tests
-- ✅ 9 tests implemented
-- ✅ All tests passing
-- ✅ Coverage: Token, Transaction, Portfolio models
+Unit tests cover models, transaction/holdings calculations, JSON persistence, and SQLite price history. Manual workflows include add-token, buy, sell, summary, history, and server access. Run checks with:
 
-### Manual Testing
-- ✅ Add token command
-- ✅ Buy transaction recording
-- ✅ Transaction listing
-- ✅ Token listing
-- ✅ Data persistence
-- ✅ Cross-platform path handling
+```bash
+cargo test
+cargo clippy --all-targets
+```
 
-### Code Quality
-- ✅ Clippy linting passed
-- ✅ No compiler warnings
-- ✅ Clean build in release mode
+## Security and Privacy
 
-## Documentation
+- No private keys, wallet addresses, or exchange credentials are stored
+- Transaction data is not sent to external services
+- CoinGecko price requests use HTTPS and require no API key
+- The optional API uses a generated `X-API-Key`, but transports it over plain HTTP
+- `serve` binds to `0.0.0.0`; keep it on a trusted LAN or VPN, not the public internet
 
-### User Documentation
-1. **README.md** (3.8KB)
-   - Installation instructions
-   - Usage examples
-   - Feature overview
-   - Privacy notes
-
-2. **QUICKSTART.md** (4.6KB)
-   - Complete workflow examples
-   - Common CoinGecko IDs
-   - Troubleshooting tips
-   - Dollar-cost averaging examples
-
-### Technical Documentation
-3. **ARCHITECTURE.md** (8.5KB)
-   - Module structure
-   - Data flow diagrams
-   - Design decisions
-   - Future enhancements
-   - Maintenance guide
-
-4. **SECURITY.md** (4.6KB)
-   - Security analysis
-   - Privacy considerations
-   - Dependency audit
-   - User recommendations
-
-### Extras
-5. **demo.sh** (1.1KB)
-   - Automated demo script
-   - Shows all features
-   - Creates example portfolio
-
-## Statistics
-
-### Code Metrics
-- **Source Files**: 11 Rust files
-- **Lines of Code**: ~800 LOC (excluding tests/docs)
-- **Modules**: 4 (models, storage, api, portfolio)
-- **Public Functions**: ~15
-- **Dependencies**: 9 direct dependencies
-
-### Build Metrics
-- **Debug Build**: ~2 seconds
-- **Release Build**: ~80 seconds
-- **Binary Size**: ~8MB (release, unstripped)
-- **Test Execution**: <1 second
-
-### Documentation
-- **Total Documentation**: ~22KB across 4 markdown files
-- **Code Comments**: Minimal (self-documenting code)
-- **Examples**: 10+ usage examples
-
-## Security Review
-
-### Findings
-✅ **No vulnerabilities found**
-
-### Security Measures
-- No unsafe code blocks
-- All dependencies from trusted sources
-- Input validation through type system
-- Error handling for all I/O operations
-- HTTPS for API communication
-- Local-only data storage
-
-### Privacy Compliance
-- ✅ GDPR compliant (no data collection)
-- ✅ Transparent data storage
-- ✅ No tracking or analytics
-- ✅ User-controlled data
-
-## Performance
-
-### Benchmarks (on dev machine)
-- Startup: < 100ms
-- Add token: < 10ms
-- Record transaction: < 10ms
-- List operations: < 10ms
-- Summary (with API): ~500ms (network dependent)
-- Memory usage: < 5MB
+See [SECURITY.md](SECURITY.md).
 
 ## Known Limitations
 
-1. **Internet Dependency**: Summary command requires internet for price fetching
-2. **API Rate Limits**: Relies on CoinGecko's free tier rate limits
-3. **Sell Transactions**: Not yet implemented (future enhancement)
-4. **Historical Data**: No price history tracking (future enhancement)
+1. Current prices require internet access to CoinGecko
+2. CoinGecko free-tier rate limits apply
+3. The HTTP API is read-only; transactions must be entered on the host
+4. There is no native Android/iOS binary; mobile devices use the HTTP API
+5. Price history records price checks, not full historical portfolio snapshots
 
 ## Future Enhancements
 
-### Planned Features
-- Sell transaction support
-- Historical portfolio value tracking
-- Tax reporting capabilities
-- Multiple portfolio support
+- Tax reporting
 - Price alerts
-- Export/import functionality
-
-### Potential Improvements
-- Terminal UI (TUI) mode
-- Charts and visualizations
-- Multiple API sources
-- Batch operations
-- Portfolio templates
-
-## Deployment
-
-### Installation Options
-1. **From Source**:
-   ```bash
-   cargo install --path .
-   ```
-
-2. **Direct Build**:
-   ```bash
-   cargo build --release
-   ./target/release/sovereign
-   ```
-
-3. **Cross-Compilation**:
-   ```bash
-   cross build --target x86_64-pc-windows-gnu
-   ```
-
-## Conclusion
-
-The Sovereign portfolio manager has been successfully implemented with all core requirements met. The application is:
-
-- ✅ Fully functional
-- ✅ Well-documented
-- ✅ Thoroughly tested
-- ✅ Security-reviewed
-- ✅ Production-ready
-
-The codebase follows Rust best practices, maintains clean architecture, and provides excellent user experience. All data remains private and local, fulfilling the core privacy requirement.
-
----
-
-**Implementation Time**: ~2 hours
-**Commits**: 5 commits with clear, descriptive messages
-**Files Added**: 19 files (11 source + 8 documentation/config)
-**Test Coverage**: Core models fully tested
-
-**Ready for**: Production use, further development, community contributions
+- Export/import
+- Multiple portfolios
+- Charts over recorded price history
+- TUI mode
+- Native mobile companion app
+- Alternative price sources
