@@ -1,4 +1,5 @@
 use anyhow::{Context, Result};
+use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -24,7 +25,7 @@ impl CoinGeckoClient {
         Ok(Self { client })
     }
 
-    fn fetch_prices(&self, coingecko_ids: &[String]) -> Result<HashMap<String, f64>> {
+    fn fetch_prices(&self, coingecko_ids: &[String]) -> Result<HashMap<String, Decimal>> {
         if coingecko_ids.is_empty() {
             return Ok(HashMap::new());
         }
@@ -43,20 +44,27 @@ impl CoinGeckoClient {
             .json()
             .context("Failed to parse CoinGecko response")?;
 
-        Ok(response
+        response
             .into_iter()
-            .map(|(id, price)| (id, price.usd))
-            .collect())
+            .map(|(id, price)| {
+                let value = Decimal::from_f64_retain(price.usd)
+                    .with_context(|| format!("Invalid price returned for {}", id))?;
+                Ok((id, value))
+            })
+            .collect()
     }
 
-    pub fn get_prices_with_eth(&self, coingecko_ids: &[String]) -> Result<(HashMap<String, f64>, f64)> {
+    pub fn get_prices_with_eth(
+        &self,
+        coingecko_ids: &[String],
+    ) -> Result<(HashMap<String, Decimal>, Decimal)> {
         let mut all_ids: Vec<String> = coingecko_ids.to_vec();
         if !all_ids.iter().any(|id| id == ETHEREUM_ID) {
             all_ids.push(ETHEREUM_ID.to_string());
         }
 
         let prices = self.fetch_prices(&all_ids)?;
-        let eth_price_usd = prices.get(ETHEREUM_ID).copied().unwrap_or(0.0);
+        let eth_price_usd = prices.get(ETHEREUM_ID).copied().unwrap_or(Decimal::ZERO);
 
         Ok((prices, eth_price_usd))
     }

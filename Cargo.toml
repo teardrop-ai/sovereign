@@ -18,6 +18,7 @@ clap = { version = "4.5", features = ["derive"] }
 uuid = { version = "1.0", features = ["v4"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 warp = "0.3"
+tempfile = "3"
+rust_decimal = { version = "1", features = ["serde"] }
 
 [dev-dependencies]
-tempfile = "3"

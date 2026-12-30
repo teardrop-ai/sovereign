@@ -153,14 +153,14 @@ On the computer holding the portfolio, start the local API:
 $ sovereign serve --port 7777 --interval 300
 ```
 
-Copy the printed API key, then allow inbound TCP 7777 on the host's private network. From the phone, use an HTTP client that supports custom headers:
+Copy the printed API key. The server binds `127.0.0.1` by default; for phone access, use an HTTPS reverse proxy to `127.0.0.1:7777` or bind only a VPN interface with `--bind <vpn-ip>`. Then use an HTTP client that supports custom headers:
 
 ```bash
 curl -H 'X-API-Key: <key>' http://<host-lan-ip>:7777/api/portfolio
 curl -H 'X-API-Key: <key>' 'http://<host-lan-ip>:7777/api/history?symbol=BTC'
 ```
 
-The API is read-only JSON. It uses plain HTTP, so keep it on a trusted LAN or VPN/tunnel; do not expose it publicly. See [README.md](README.md#mobile-access).
+The API is read-only JSON. Portfolio reads are cached for 60 seconds; `--interval` drives fresh price checks and history logging, not each phone poll. It uses plain HTTP, so keep it on a trusted LAN or VPN/tunnel; do not expose it publicly. See [README.md](README.md#mobile-access).
 
 ## Popular CoinGecko IDs
 
@@ -187,9 +187,9 @@ To find any token's CoinGecko ID:
 ## Tips
 
 1. **Regular Updates**: Run `sovereign summary` regularly to track your portfolio's performance
-2. **Backup Your Data**: The portfolio file is stored locally, so back it up regularly
+2. **Backup Your Data**: Back up both `portfolio.json` and `transactions.jsonl`; together they are your portfolio
 3. **Multiple Purchases**: If you use dollar-cost averaging (buying the same token at different prices), Sovereign automatically calculates your average buy price
-4. **Price History**: Each `summary` or `/api/portfolio` call records prices in `history.db`; `serve --interval 300` also checks prices every five minutes
+4. **Price History**: `summary` and `serve --interval` record prices in `history.db`; cached `/api/portfolio` reads do not. Old entries are pruned automatically.
 5. **Privacy**: Your transaction data never leaves your computer - only price lookups are made to CoinGecko
 
 ## Troubleshooting
@@ -222,4 +222,4 @@ To manually view or backup your portfolio data:
 sovereign data-location
 ```
 
-The file is plain JSON and can be viewed/edited with any text editor (though we recommend using the CLI).
+`portfolio.json` is plain JSON and can be viewed with any text editor. Recent transactions live in `transactions.jsonl`; use the CLI to change data.

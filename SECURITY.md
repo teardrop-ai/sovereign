@@ -8,8 +8,8 @@ This document outlines the security considerations and measures implemented in t
 
 ### Data Privacy
 ✅ **SECURE**: Portfolio data and price history are stored locally
-- Linux: `~/.local/share/sovereign/` (`portfolio.json`, `history.db`, `api_key.txt`)
-- Windows: `%LOCALAPPDATA%\sovereign\` (`portfolio.json`, `history.db`, `api_key.txt`)
+- Linux: `~/.local/share/sovereign/` (`portfolio.json`, `transactions.jsonl`, `history.db`, `api_key.txt`)
+- Windows: `%LOCALAPPDATA%\sovereign\` (`portfolio.json`, `transactions.jsonl`, `history.db`, `api_key.txt`)
 - Only public price queries leave the device; transaction details are not sent
 
 ### External API Communication
@@ -46,6 +46,7 @@ This document outlines the security considerations and measures implemented in t
   - `chrono` - Date/time handling (95M+ downloads)
   - `rusqlite` - Bundled SQLite
   - `warp` - HTTP server framework
+  - `rust_decimal` - Exact decimal arithmetic
 
 ### Code Quality
 ✅ **SECURE**: Rust's memory safety guarantees
@@ -56,18 +57,19 @@ This document outlines the security considerations and measures implemented in t
 
 ## Local API Server
 
-`sovereign serve` binds to `0.0.0.0` and exposes read-only `GET /api/portfolio` and `GET /api/history` endpoints. Requests must include `X-API-Key`, generated and stored in plaintext in `api_key.txt`.
+`sovereign serve` binds to `127.0.0.1` by default and exposes read-only `GET /api/portfolio` and `GET /api/history` endpoints. Use an HTTPS reverse proxy or VPN interface for remote access; `--bind 0.0.0.0` should be firewall-restricted. Requests must include `X-API-Key`, generated and stored in plaintext in `api_key.txt`.
 
-⚠️ **The server uses plain HTTP, not HTTPS.** API keys and portfolio data travel unencrypted over the network. Use it only on a trusted LAN or behind a VPN/tunnel such as Tailscale; never port-forward it directly to the public internet. Rotate the key with `sovereign serve --reset-key` if it may have leaked.
+⚠️ **The server itself uses plain HTTP, not HTTPS.** Terminate TLS at a reverse proxy or use a VPN tunnel; never port-forward it directly to the public internet. Rotate the key with `sovereign serve --reset-key` if it may have leaked.
 
 ## Potential Security Considerations
 
 ### 1. File Permissions
-**Consideration**: `portfolio.json`, `history.db`, and `api_key.txt` are created with default OS permissions.
+**Consideration**: `portfolio.json`, `transactions.jsonl`, `history.db`, and `api_key.txt` are created with default OS permissions.
 
 **Mitigation**: On Unix-like systems, files in `~/.local/share` are typically owned by the user with mode 644 (readable by others). Users concerned about privacy should:
 ```bash
 chmod 600 ~/.local/share/sovereign/portfolio.json
+chmod 600 ~/.local/share/sovereign/transactions.jsonl
 chmod 600 ~/.local/share/sovereign/history.db
 chmod 600 ~/.local/share/sovereign/api_key.txt
 ```
@@ -86,14 +88,7 @@ chmod 600 ~/.local/share/sovereign/api_key.txt
 **Impact**: Low - only affects price fetching, not data integrity
 
 ### 3. Floating Point Precision
-**Consideration**: Using `f64` for financial calculations may have precision issues.
-
-**Mitigation**: 
-- Acceptable for portfolio tracking (not executing trades)
-- Precision is sufficient for typical use cases
-- Rust's `f64` provides ~15-17 decimal digits of precision
-
-**Future Enhancement**: Could use decimal types for financial calculations if needed.
+**Mitigation**: Amounts, prices, values, and P&L use `rust_decimal::Decimal`. `f64` remains only at the CoinGecko/JSON API boundary and for displayed percentages, so rounding does not accumulate in portfolio math.
 
 ## Security Testing
 
@@ -117,7 +112,7 @@ chmod 600 ~/.local/share/sovereign/api_key.txt
 
 ## Recommendations for Users
 
-1. **Backup Your Data**: Regularly back up `portfolio.json` and `history.db`
+1. **Backup Your Data**: Regularly back up `portfolio.json`, `transactions.jsonl`, and `history.db` (pruned to 365 days)
 2. **Secure Your System**: Ensure your computer has proper security measures
 3. **File Permissions**: Restrict permissions on `api_key.txt` and portfolio files
 4. **Protect the API**: Keep `serve` on a trusted network; rotate the key if exposed

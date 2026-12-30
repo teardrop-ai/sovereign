@@ -65,12 +65,15 @@ Handles local data persistence:
 - Uses OS-specific data directories:
   - Linux: `~/.local/share/sovereign/`
   - Windows: `%LOCALAPPDATA%\sovereign\`
-- Serializes portfolio to `portfolio.json`
+- Writes an atomic `portfolio.json` snapshot via temp-file + rename
+- Appends buys/sells to `transactions.jsonl` instead of rewriting the snapshot
+- Loads the snapshot and replays the journal, de-duplicating by transaction ID
+- Serializes processes with `portfolio.lock.db`; compacts when the journal exceeds 500 entries
 - Creates data directory if it doesn't exist
-- Loads portfolio on startup (creates new if none exists)
 
 **PriceHistoryStore** (`history.rs`)
 - Stores timestamped price checks in `history.db` using SQLite
+- Prunes to 365 days / 200k rows after each logged batch
 - Records USD and ETH prices for each tracked token
 - Supports querying all history or filtering by token symbol
 - Written whenever `get_summary()` succeeds
@@ -105,7 +108,7 @@ Business logic layer:
 **PortfolioSummary & HoldingSummary**
 - View models for displaying portfolio state
 - Combines holdings with current prices
-- Calculates profit/loss metrics
+- Uses `Decimal` for amounts, prices, values, and P&L; `f64` only for percentages and JSON API output
 
 ### 5. CLI (`src/main.rs`)
 
@@ -129,9 +132,12 @@ Built with `warp` and Tokio:
 - `GET /api/portfolio` — current holdings, USD/ETH totals, and P&L
 - `GET /api/history[?symbol=BTC]` — recorded price checks
 - Requires the `X-API-Key` header; the key is stored in `api_key.txt`
-- Binds to `0.0.0.0`, enabling same-LAN phone/tablet access
-- `--interval <seconds>` periodically calls `get_summary()` to record prices
+- Binds to `127.0.0.1` by default; `--bind` selects another interface for VPN/reverse-proxy access
+- `--interval <seconds>` periodically refreshes prices and records history
 - Read-only: no endpoints mutate portfolio data
+- Responses and prices cached for 60s; cache hits avoid CoinGecko and SQLite writes
+- Cache is invalidated by `portfolio.json` / `transactions.jsonl` mtime/size changes or new token IDs
+- Price fetches fall back to cached prices on network errors for reads
 - Plain HTTP only; use a trusted LAN or VPN/tunnel, not public exposure
 
 ## Data Flow
@@ -161,11 +167,11 @@ PortfolioManager::add_buy_transaction() / add_sell_transaction()
     ↓
 Transaction::new_buy() / new_sell() [generates UUID]
     ↓
-Portfolio::add_transaction()
+Portfolio::add_transaction() [in-memory]
     ↓
-LocalStorage::save_portfolio()
+LocalStorage::append_transaction_from() [fresh read under lock]
     ↓
-Disk (portfolio.json)
+Disk (transactions.jsonl)
 ```
 
 ### Viewing Summary
@@ -180,17 +186,19 @@ CoinGeckoClient::get_prices_with_eth() [fetch current prices]
     ↓
 Calculate P&L for each holding
     ↓
-PriceHistoryStore::log_price_check()
+PriceHistoryStore::log_price_check() [CLI summary or serve --interval only]
     ↓
 Disk (history.db)
     ↓
 Display formatted output or JSON response
 ```
 
+API reads may be served from the 60s response cache instead of repeating this pipeline.
+
 ## Design Decisions
 
 ### Why JSON + SQLite for Storage?
-- `portfolio.json` is human-readable, easy to back up, and needs no database setup
+- `portfolio.json` stays human-readable and compact; `transactions.jsonl` makes writes O(1)
 - `history.db` handles frequent, timestamped price observations efficiently
 - Both stay in the same OS-specific data directory
 - `serde` and bundled `rusqlite` keep deployment simple
@@ -262,6 +270,7 @@ Display formatted output or JSON response
 - `colored` - Terminal colors
 - `dirs` - OS directories
 - `uuid` - Unique IDs and API keys
+- `rust_decimal` - Exact decimal money arithmetic
 - `rusqlite` - Bundled SQLite for price history
 - `warp` + `tokio` - Async HTTP server
 
@@ -274,7 +283,7 @@ See [SECURITY.md](SECURITY.md) for comprehensive security analysis.
 **Key Points:**
 - Only public price data fetched from CoinGecko
 - Portfolio and price history remain local
-- `serve` exposes read-only JSON over plain HTTP with an `X-API-Key`
+- `serve` exposes read-only JSON over plain HTTP on loopback by default with an `X-API-Key`
 - Local storage uses OS-standard permissions; restrict `api_key.txt` on shared systems
 - No unsafe code used
 - Rust's memory safety guarantees

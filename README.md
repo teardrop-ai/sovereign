@@ -11,10 +11,10 @@ Sovereign is a privacy-focused cryptocurrency portfolio manager. Track token pur
 - 🔒 **Privacy First**: Portfolio data, price history, and the local API key stay on your machine
 - 💰 **Portfolio Tracking**: Log buys and sells and track current holdings
 - 📊 **Real-time Prices**: Fetches current market prices from CoinGecko
-- 📈 **Gains/Loss Calculation**: Unrealized and realized P&L, with USD and ETH totals
-- 📉 **Price History**: Records price checks locally in SQLite
+- 📈 **Gains/Loss Calculation**: Exact decimal arithmetic for money, with unrealized/realized P&L and USD/ETH totals
+- 📉 **Price History**: Records price checks locally in SQLite with 365-day/200k-row retention
 - 🖥️ **Cross-platform**: Works on Linux and Windows (macOS likely works but is untested)
-- 📱 **LAN API**: Optional authenticated, read-only HTTP API for phone/tablet access
+- 📱 **Local API**: Optional authenticated, read-only HTTP API with cached 60s reads; remote access via VPN/reverse proxy
 - ⚡ **Fast & Lightweight**: Written in Rust
 
 ## Installation
@@ -150,18 +150,20 @@ All data is stored in the OS-specific application data directory:
 - **Windows**: `%LOCALAPPDATA%\sovereign\`
 
 Files:
-- `portfolio.json` — tracked tokens and buy/sell transactions
-- `history.db` — SQLite price checks recorded by `summary`, `/api/portfolio`, or `serve --interval`
+- `portfolio.json` — atomically written snapshot of tokens and compacted transactions
+- `transactions.jsonl` — append-only journal of recent buys/sells
+- `portfolio.lock.db` — SQLite-backed cross-process write lock
+- `history.db` — SQLite price checks recorded by `summary` or `serve --interval`, pruned to 365 days / 200k rows
 - `api_key.txt` — generated key used by `serve` (only created after starting the server)
 
-No private keys, wallet addresses, or CoinGecko credentials are stored.
+Buys and sells append one line to the journal instead of rewriting the whole snapshot. When the journal exceeds 500 entries, it is compacted into `portfolio.json`. No private keys, wallet addresses, or CoinGecko credentials are stored.
 
 ## Mobile access
 
 Sovereign's CLI runs on the host computer, not natively on Android/iOS. To check a portfolio from a phone:
 
-1. On the host, run `sovereign serve --port 7777 --interval 300` and copy the printed API key.
-2. Find the host's LAN IP (`ipconfig` on Windows; `hostname -I` on Linux/macOS) and allow inbound TCP 7777 on the private network.
+1. On the host, run `sovereign serve --port 7777 --interval 300` and copy the printed API key. It binds `127.0.0.1` by default.
+2. For phone access, put an HTTPS reverse proxy (Caddy/Nginx) in front, forwarding to `127.0.0.1:7777`, or bind only your VPN interface with `sovereign serve --bind <vpn-ip>`.
 3. On the phone, use an HTTP client that can set a custom header (a browser alone cannot set `X-API-Key`):
 
 ```bash
@@ -169,9 +171,9 @@ curl -H 'X-API-Key: <key>' http://<host-lan-ip>:7777/api/portfolio
 curl -H 'X-API-Key: <key>' 'http://<host-lan-ip>:7777/api/history?symbol=BTC'
 ```
 
-`/api/portfolio` returns current holdings, totals, P&L, and ETH values; `/api/history` returns recorded price checks. Both are read-only GET endpoints.
+`/api/portfolio` returns current holdings, totals, P&L, and ETH values; `/api/history` returns recorded price checks. Both are read-only GET endpoints. Portfolio reads are cached for 60 seconds, so phone polling does not repeatedly call CoinGecko or write price history.
 
-The server uses plain HTTP and binds `0.0.0.0`. Use it only on trusted LANs or behind a VPN/tunnel such as Tailscale. Do not port-forward it to the public internet. Use `sovereign serve --reset-key` if the key may have leaked.
+Sovereign serves plain HTTP on loopback by default. Terminate HTTPS at the reverse proxy and keep the API off the public internet. `--bind 0.0.0.0` is available but should be used only behind a firewall/VPN. Rotate the key with `sovereign serve --reset-key` if it may have leaked.
 
 ## Privacy & Security
 

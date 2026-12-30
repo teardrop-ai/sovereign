@@ -1,12 +1,13 @@
 use chrono::{DateTime, Utc};
+use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Transaction {
     pub id: String,
     pub token_symbol: String,
-    pub amount: f64,
-    pub price_usd: f64,
+    pub amount: Decimal,
+    pub price_usd: Decimal,
     pub timestamp: DateTime<Utc>,
     pub transaction_type: TransactionType,
 }
@@ -20,8 +21,8 @@ pub enum TransactionType {
 impl Transaction {
     pub fn new_buy(
         token_symbol: String,
-        amount: f64,
-        price_usd: f64,
+        amount: Decimal,
+        price_usd: Decimal,
         timestamp: DateTime<Utc>,
     ) -> Self {
         Self {
@@ -36,8 +37,8 @@ impl Transaction {
 
     pub fn new_sell(
         token_symbol: String,
-        amount: f64,
-        price_usd: f64,
+        amount: Decimal,
+        price_usd: Decimal,
         timestamp: DateTime<Utc>,
     ) -> Self {
         Self {
@@ -50,7 +51,7 @@ impl Transaction {
         }
     }
 
-    pub fn total_cost(&self) -> f64 {
+    pub fn total_cost(&self) -> Decimal {
         self.amount * self.price_usd
     }
 }
@@ -58,35 +59,49 @@ impl Transaction {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::Utc;
 
     #[test]
     fn test_new_buy_transaction() {
         let timestamp = Utc::now();
-        let tx = Transaction::new_buy("BTC".to_string(), 0.5, 50000.0, timestamp);
+        let tx = Transaction::new_buy(
+            "BTC".to_string(),
+            Decimal::new(5, 1),
+            Decimal::new(50000, 0),
+            timestamp,
+        );
 
         assert_eq!(tx.token_symbol, "BTC");
-        assert_eq!(tx.amount, 0.5);
-        assert_eq!(tx.price_usd, 50000.0);
+        assert_eq!(tx.amount, Decimal::new(5, 1));
+        assert_eq!(tx.price_usd, Decimal::new(50000, 0));
         assert!(!tx.id.is_empty());
     }
 
     #[test]
     fn test_total_cost() {
         let timestamp = Utc::now();
-        let tx = Transaction::new_buy("ETH".to_string(), 10.0, 3000.0, timestamp);
+        let tx = Transaction::new_buy(
+            "ETH".to_string(),
+            Decimal::new(10, 0),
+            Decimal::new(3000, 0),
+            timestamp,
+        );
 
-        assert_eq!(tx.total_cost(), 30000.0);
+        assert_eq!(tx.total_cost(), Decimal::new(30000, 0));
     }
 
     #[test]
     fn test_new_sell_transaction() {
         let timestamp = Utc::now();
-        let tx = Transaction::new_sell("BTC".to_string(), 0.5, 55000.0, timestamp);
+        let tx = Transaction::new_sell(
+            "BTC".to_string(),
+            Decimal::new(5, 1),
+            Decimal::new(55000, 0),
+            timestamp,
+        );
 
         assert_eq!(tx.token_symbol, "BTC");
-        assert_eq!(tx.amount, 0.5);
-        assert_eq!(tx.price_usd, 55000.0);
+        assert_eq!(tx.amount, Decimal::new(5, 1));
+        assert_eq!(tx.price_usd, Decimal::new(55000, 0));
         assert!(!tx.id.is_empty());
         assert!(matches!(tx.transaction_type, TransactionType::Sell));
     }
@@ -94,8 +109,13 @@ mod tests {
     #[test]
     fn test_sell_total_cost() {
         let timestamp = Utc::now();
-        let tx = Transaction::new_sell("ETH".to_string(), 5.0, 4000.0, timestamp);
+        let tx = Transaction::new_sell(
+            "ETH".to_string(),
+            Decimal::new(5, 0),
+            Decimal::new(4000, 0),
+            timestamp,
+        );
 
-        assert_eq!(tx.total_cost(), 20000.0);
+        assert_eq!(tx.total_cost(), Decimal::new(20000, 0));
     }
 }

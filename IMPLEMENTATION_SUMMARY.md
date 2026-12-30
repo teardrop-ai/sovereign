@@ -33,15 +33,20 @@ Sovereign is a Rust cryptocurrency portfolio manager. It records buys and sells,
    - Render a colored allocation chart with `summary --distribution`
 
 4. **Local Persistence**
-   - `portfolio.json`: tokens and transactions
-   - `history.db`: timestamped USD/ETH price checks logged by successful summaries
+   - `portfolio.json`: atomic snapshot of tokens and compacted transactions
+   - `transactions.jsonl`: append-only journal of recent buys/sells
+   - `portfolio.lock.db`: SQLite-backed cross-process write lock
+   - `history.db`: timestamped USD/ETH price checks, pruned to 365 days / 200k rows
    - `api_key.txt`: generated key for the HTTP server
 
 5. **Local HTTP API**
    - `GET /api/portfolio`: holdings, totals, and P&L as JSON
    - `GET /api/history[?symbol=BTC]`: recorded price checks
    - `X-API-Key` header authentication
-   - `serve --interval <seconds>` periodically records prices in the background
+   - 60s response and price cache for reads; cache invalidates on file changes or new token IDs
+   - Cache hits do not call CoinGecko or write price history
+   - `serve --interval <seconds>` refreshes prices and records history in the background
+   - Stale cached prices are reused if a read refresh cannot reach CoinGecko
    - `serve --reset-key` rotates the API key
 
 6. **User Experience**
@@ -61,7 +66,7 @@ Sovereign is a Rust cryptocurrency portfolio manager. It records buys and sells,
 | `list-transactions` | Show transaction history |
 | `data-location` | Show the local data directory |
 | `clear-portfolio` | Remove all portfolio data |
-| `serve` | Start the read-only HTTP API |
+| `serve` | Start the read-only HTTP API (`--bind` defaults to `127.0.0.1`) |
 
 ## Architecture
 
@@ -69,12 +74,12 @@ Sovereign is a Rust cryptocurrency portfolio manager. It records buys and sells,
 CLI (main.rs)
     ↓
 PortfolioManager (portfolio/manager.rs)
-    ├── LocalStorage (storage/local.rs) → portfolio.json
+    ├── LocalStorage (storage/local.rs) → portfolio.json + transactions.jsonl
     ├── PriceHistoryStore (storage/history.rs) → history.db
     ├── CoinGeckoClient (api/coingecko.rs) → public price API
     └── chart.rs → allocation display
 
-HTTP API (server.rs) → GET /api/portfolio, GET /api/history
+HTTP API (server.rs) → cached GET /api/portfolio, GET /api/history
 ```
 
 The server is built with `warp` and Tokio. Price fetching uses `reqwest` blocking I/O inside blocking tasks. All portfolio calculations remain local.
@@ -88,10 +93,11 @@ The server is built with `warp` and Tokio. Price fetching uses `reqwest` blockin
 - Async runtime: `tokio`
 - Storage: `rusqlite` (bundled SQLite) for price history
 - Utilities: `chrono`, `dirs`, `anyhow`, `uuid`
+- Money math: `rust_decimal` (amounts, prices, values, and P&L)
 
 ## Testing
 
-Unit tests cover models, transaction/holdings calculations, JSON persistence, and SQLite price history. Manual workflows include add-token, buy, sell, summary, history, and server access. Run checks with:
+Unit tests cover models, decimal transaction/holdings calculations, atomic snapshot persistence, journal replay/compaction, and SQLite price history. Manual workflows include add-token, buy, sell, summary, history, and server access. Run checks with:
 
 ```bash
 cargo test
@@ -113,8 +119,10 @@ See [SECURITY.md](SECURITY.md).
 1. Current prices require internet access to CoinGecko
 2. CoinGecko free-tier rate limits apply
 3. The HTTP API is read-only; transactions must be entered on the host
-4. There is no native Android/iOS binary; mobile devices use the HTTP API
+4. The read-cache TTL is fixed at 60 seconds
 5. Price history records price checks, not full historical portfolio snapshots
+6. Malformed journal lines are skipped with a warning
+7. There is no native Android/iOS binary; mobile devices use the HTTP API
 
 ## Future Enhancements
 

@@ -7,6 +7,9 @@ mod server;
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 use colored::*;
+use rust_decimal::prelude::ToPrimitive;
+use rust_decimal::Decimal;
+use std::net::IpAddr;
 
 use portfolio::PortfolioManager;
 
@@ -43,11 +46,11 @@ enum Commands {
 
         /// Amount of tokens purchased
         #[arg(short, long)]
-        amount: f64,
+        amount: Decimal,
 
         /// Price per token in USD at time of purchase
         #[arg(short, long)]
-        price: f64,
+        price: Decimal,
     },
 
     /// Record a sell transaction
@@ -58,11 +61,11 @@ enum Commands {
 
         /// Amount of tokens to sell
         #[arg(short, long)]
-        amount: f64,
+        amount: Decimal,
 
         /// Price per token in USD at time of sale
         #[arg(short, long)]
-        price: f64,
+        price: Decimal,
     },
 
 
@@ -95,6 +98,10 @@ enum Commands {
         /// Port to listen on
         #[arg(short, long, default_value = "7777")]
         port: u16,
+
+        /// Address to bind; use VPN/reverse proxy for remote access
+        #[arg(long, default_value = "127.0.0.1")]
+        bind: IpAddr,
 
         /// Hosted mode: automatically check and record prices at this interval (seconds)
         #[arg(short, long)]
@@ -145,7 +152,7 @@ fn main() -> Result<()> {
             price,
         } => {
             let (realized_gain, gain_percentage) = manager.add_sell_transaction(symbol.clone(), amount, price)?;
-            let gain_color = if realized_gain >= 0.0 {
+            let gain_color = if realized_gain >= Decimal::ZERO {
                 Color::Green
             } else {
                 Color::Red
@@ -177,10 +184,10 @@ fn main() -> Result<()> {
                 println!("{}", "No holdings found. Add tokens and record transactions to see your portfolio.".yellow());
                 
                 // Still show realized gains if any
-                if summary.realized_gains.total_proceeds > 0.0 {
+                if summary.realized_gains.total_proceeds > Decimal::ZERO {
                     println!();
                     println!("{}", "--- REALIZED GAINS ---".bold());
-                    let rg_color = if summary.realized_gains.net_gain >= 0.0 {
+                    let rg_color = if summary.realized_gains.net_gain >= Decimal::ZERO {
                         Color::Green
                     } else {
                         Color::Red
@@ -246,14 +253,14 @@ fn main() -> Result<()> {
             println!("{}", "--- TOTALS ---".bold());
             println!("Total Invested: ${:.2}", summary.total_invested);
             println!("Current Value:  ${:.2}", summary.total_current_value);
-            if summary.eth_price_usd > 0.0 {
+            if summary.eth_price_usd > Decimal::ZERO {
                 println!(
                     "Current Value:  {:.6} ETH  (1 ETH = ${:.2})",
                     summary.total_current_value_eth, summary.eth_price_usd
                 );
             }
             
-            let total_pl_color = if summary.total_profit_loss >= 0.0 {
+            let total_pl_color = if summary.total_profit_loss >= Decimal::ZERO {
                 Color::Green
             } else {
                 Color::Red
@@ -266,10 +273,10 @@ fn main() -> Result<()> {
             );
             
             // Show realized gains if any
-            if summary.realized_gains.total_proceeds > 0.0 {
+            if summary.realized_gains.total_proceeds > Decimal::ZERO {
                 println!();
                 println!("{}", "--- REALIZED GAINS ---".bold());
-                let rg_color = if summary.realized_gains.net_gain >= 0.0 {
+                let rg_color = if summary.realized_gains.net_gain >= Decimal::ZERO {
                     Color::Green
                 } else {
                     Color::Red
@@ -355,7 +362,7 @@ fn main() -> Result<()> {
 
         Commands::Serve { port, interval, reset_key } => {
             let rt = tokio::runtime::Runtime::new()?;
-            rt.block_on(server::run_server(port, interval, reset_key))?;
+            rt.block_on(server::run_server(port, interval, reset_key, bind))?;
         }
     }
 
