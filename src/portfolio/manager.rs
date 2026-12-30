@@ -323,4 +323,8 @@ impl PortfolioManager {
     pub fn get_data_location(&self) -> &std::path::PathBuf {
         self.storage.get_data_dir()
     }
+
+    pub fn compact_storage(&self) -> Result<usize> {
+        self.storage.compact()
+    }
 }

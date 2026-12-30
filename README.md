@@ -134,13 +134,21 @@ Remove all tokens and transactions:
 sovereign clear-portfolio
 ```
 
-### 9. Start the Local API (for phone access)
+### 9. Compact the Portfolio
+
+```bash
+sovereign compact
+```
+
+Recovers malformed journal lines and folds the journal into `portfolio.json`.
+
+### 10. Start the Local API (optional)
 
 ```bash
 sovereign serve --port 7777 --interval 300
 ```
 
-`serve` binds to all interfaces and prints the API key. See [Mobile access](#mobile-access) before using it.
+`serve` binds to `127.0.0.1` by default. See [Remote access](#remote-access) before using it.
 
 ## Data Storage
 
@@ -156,11 +164,21 @@ Files:
 - `history.db` — SQLite price checks recorded by `summary` or `serve --interval`, pruned to 365 days / 200k rows
 - `api_key.txt` — generated key used by `serve` (only created after starting the server)
 
-Buys and sells append one line to the journal instead of rewriting the whole snapshot. When the journal exceeds 500 entries, it is compacted into `portfolio.json`. No private keys, wallet addresses, or CoinGecko credentials are stored.
+Buys and sells append one line to the journal instead of rewriting the whole snapshot. Malformed trailing lines are recovered automatically before the next write; the journal is compacted at 500 entries or with `sovereign compact`. No private keys, wallet addresses, or CoinGecko credentials are stored.
 
-## Mobile access
+## Remote access
 
-Sovereign's CLI runs on the host computer, not natively on Android/iOS. To check a portfolio from a phone:
+Sovereign's CLI runs on the host computer, not natively on Android/iOS. **Recommended: SSH.** With key-only SSH on the host, a phone can read and write the portfolio using the same CLI, with no API setup:
+
+```bash
+ssh user@home
+sovereign summary
+sovereign buy --symbol BTC --amount 0.1 --price 60000
+```
+
+Use a VPN or firewall rule for SSH; see [SECURITY.md](SECURITY.md#ssh-access).
+
+Optional read-only API:
 
 1. On the host, run `sovereign serve --port 7777 --interval 300` and copy the printed API key. It binds `127.0.0.1` by default.
 2. For phone access, put an HTTPS reverse proxy (Caddy/Nginx) in front, forwarding to `127.0.0.1:7777`, or bind only your VPN interface with `sovereign serve --bind <vpn-ip>`.
@@ -177,6 +195,7 @@ Sovereign serves plain HTTP on loopback by default. Terminate HTTPS at the rever
 
 ## Privacy & Security
 
+- ✅ SSH access uses the existing CLI and leaves no extra API service exposed
 - ✅ All calculations are performed locally on your machine
 - ✅ Portfolio data and price history are stored only on your local filesystem
 - ✅ The only external API call fetches public token prices from CoinGecko

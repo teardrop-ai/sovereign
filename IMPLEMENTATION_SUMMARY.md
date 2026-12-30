@@ -66,6 +66,7 @@ Sovereign is a Rust cryptocurrency portfolio manager. It records buys and sells,
 | `list-transactions` | Show transaction history |
 | `data-location` | Show the local data directory |
 | `clear-portfolio` | Remove all portfolio data |
+| `compact` | Recover malformed journal lines and compact the snapshot |
 | `serve` | Start the read-only HTTP API (`--bind` defaults to `127.0.0.1`) |
 
 ## Architecture
@@ -118,11 +119,10 @@ See [SECURITY.md](SECURITY.md).
 
 1. Current prices require internet access to CoinGecko
 2. CoinGecko free-tier rate limits apply
-3. The HTTP API is read-only; transactions must be entered on the host
+3. The HTTP API is read-only; write access is via the host CLI or SSH
 4. The read-cache TTL is fixed at 60 seconds
 5. Price history records price checks, not full historical portfolio snapshots
-6. Malformed journal lines are skipped with a warning
-7. There is no native Android/iOS binary; mobile devices use the HTTP API
+6. There is no native Android/iOS binary; mobile devices use SSH or the HTTP API
 
 ## Future Enhancements
 

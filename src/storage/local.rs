@@ -166,6 +166,8 @@ impl LocalStorage {
     }
 
     fn append_transaction_unlocked(&self, tx: &Transaction) -> Result<()> {
+        self.recover_journal_unlocked()?;
+
         let mut file = OpenOptions::new()
             .create(true)
             .read(true)
@@ -196,6 +198,54 @@ impl LocalStorage {
         self.compact_if_needed_unlocked()
     }
 
+    pub fn compact(&self) -> Result<usize> {
+        self.with_lock(|this| this.compact_unlocked())
+    }
+
+    fn recover_journal_unlocked(&self) -> Result<usize> {
+        let path = self.journal_path();
+        if !path.exists() {
+            return Ok(0);
+        }
+
+        let file = File::open(&path).context("Failed to open transaction journal")?;
+        let mut valid = Vec::new();
+        let mut removed = 0;
+
+        for line in BufReader::new(file).lines() {
+            let line = line.context("Failed to read transaction journal")?;
+            if line.trim().is_empty() {
+                removed += 1;
+                continue;
+            }
+            if serde_json::from_str::<Transaction>(&line).is_ok() {
+                valid.push(line);
+            } else {
+                removed += 1;
+            }
+        }
+
+        if removed == 0 {
+            return Ok(0);
+        }
+
+        let parent = path
+            .parent()
+            .context("Journal path has no parent directory")?;
+        let mut temp = tempfile::NamedTempFile::new_in(parent)
+            .context("Failed to create temporary journal")?;
+        for line in valid {
+            writeln!(temp, "{}", line).context("Failed to rewrite journal")?;
+        }
+        temp.as_file()
+            .sync_all()
+            .context("Failed to sync recovered journal")?;
+        temp.persist(&path)
+            .context("Failed to persist recovered journal")?;
+
+        Ok(removed)
+    }
+
     fn compact_if_needed_unlocked(&self) -> Result<()> {
         let path = self.journal_path();
         if !path.exists() {
@@ -209,9 +259,11 @@ impl LocalStorage {
         Ok(())
     }
 
-    fn compact_unlocked(&self) -> Result<()> {
+    fn compact_unlocked(&self) -> Result<usize> {
+        let recovered = self.recover_journal_unlocked()?;
         let portfolio = self.load_portfolio_unlocked()?;
-        self.save_portfolio_unlocked(&portfolio)
+        self.save_portfolio_unlocked(&portfolio)?;
+        Ok(recovered)
     }
 
     pub fn get_data_dir(&self) -> &PathBuf {
@@ -290,5 +342,39 @@ mod tests {
         let loaded = storage.load_portfolio().unwrap();
         assert!(loaded.tokens.contains_key("ETH"));
         assert!(!storage.portfolio_path().with_extension("tmp").exists());
+    }
+
+    #[test]
+    fn test_journal_recovery_removes_invalid_tail() {
+        let dir = tempfile::tempdir().unwrap();
+        let storage = storage(&dir);
+
+        storage
+            .append_transaction_from(|_| {
+                Ok((
+                    Transaction::new_buy(
+                        "BTC".to_string(),
+                        Decimal::new(1, 0),
+                        Decimal::new(50000, 0),
+                        Utc::now(),
+                    ),
+                    (),
+                ))
+            })
+            .unwrap();
+
+        let mut file = OpenOptions::new()
+            .append(true)
+            .open(storage.journal_path())
+            .unwrap();
+        writeln!(file, "{{broken").unwrap();
+        drop(file);
+
+        let removed = storage.recover_journal_unlocked().unwrap();
+        assert_eq!(removed, 1);
+        let journal = fs::read_to_string(storage.journal_path()).unwrap();
+        let lines: Vec<_> = journal.lines().collect();
+        assert_eq!(lines.len(), 1);
+        assert!(serde_json::from_str::<Transaction>(lines[0]).is_ok());
     }
 }

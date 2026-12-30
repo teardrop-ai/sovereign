@@ -147,7 +147,17 @@ $ sovereign sell --symbol BTC --amount 0.25 --price 50000
 
 ## Step 9: Check the Portfolio From a Phone
 
-On the computer holding the portfolio, start the local API:
+Recommended: SSH into the always-on host and run the CLI directly:
+
+```bash
+ssh user@home
+sovereign summary --totals-only
+sovereign buy --symbol BTC --amount 0.1 --price 60000
+```
+
+Key-only SSH over VPN/firewall is the simplest read/write setup. See [SECURITY.md](SECURITY.md#ssh-access).
+
+Optional read-only API:
 
 ```bash
 $ sovereign serve --port 7777 --interval 300

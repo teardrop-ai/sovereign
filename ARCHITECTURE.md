@@ -68,7 +68,7 @@ Handles local data persistence:
 - Writes an atomic `portfolio.json` snapshot via temp-file + rename
 - Appends buys/sells to `transactions.jsonl` instead of rewriting the snapshot
 - Loads the snapshot and replays the journal, de-duplicating by transaction ID
-- Serializes processes with `portfolio.lock.db`; compacts when the journal exceeds 500 entries
+- Serializes processes with `portfolio.lock.db`; recovers malformed journal lines before writes and compacts at 500 entries
 - Creates data directory if it doesn't exist
 
 **PriceHistoryStore** (`history.rs`)
@@ -122,6 +122,7 @@ Built with `clap` crate for robust argument parsing:
 - `list-transactions` - Show transaction history
 - `data-location` - Show data storage location
 - `clear-portfolio` - Remove all portfolio data
+- `compact` - Recover malformed journal lines and compact the snapshot
 - `serve` - Start the local HTTP API (`--port`, `--interval`, `--reset-key`)
 
 Uses `colored` crate for enhanced terminal output.

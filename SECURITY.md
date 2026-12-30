@@ -55,6 +55,17 @@ This document outlines the security considerations and measures implemented in t
 - Thread safety enforced at compile time
 - No unsafe code blocks used
 
+## SSH Access
+
+Recommended remote path for a single-user always-on host:
+
+- Use SSH keys only: `PasswordAuthentication no`, `KbdInteractiveAuthentication no`, `PermitRootLogin no`.
+- Restrict access with `AllowUsers <user>` and a VPN/firewall rule; do not expose port 22 publicly.
+- Keep the private key passphrase-protected in an agent/keychain; use `IdentitiesOnly=yes`.
+- On Linux: `/etc/ssh/sshd_config`, then `sudo systemctl restart ssh`.
+- On Windows: `C:\ProgramData\ssh\sshd_config`, then restart `sshd`; restrict the firewall rule to the VPN interface.
+- If SSH must be internet-facing, add fail2ban and keep the host patched.
+
 ## Local API Server
 
 `sovereign serve` binds to `127.0.0.1` by default and exposes read-only `GET /api/portfolio` and `GET /api/history` endpoints. Use an HTTPS reverse proxy or VPN interface for remote access; `--bind 0.0.0.0` should be firewall-restricted. Requests must include `X-API-Key`, generated and stored in plaintext in `api_key.txt`.

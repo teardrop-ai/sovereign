@@ -91,6 +91,9 @@ enum Commands {
     /// Clear all portfolio data (tokens and transactions)
     ClearPortfolio,
 
+    /// Recover malformed journal lines and compact the portfolio snapshot
+    Compact,
+
     /// Start the local API server for remote portfolio access
     Serve {
         /// Port to listen on
@@ -398,6 +401,18 @@ fn main() -> Result<()> {
                 "{}",
                 "✓ Portfolio cleared successfully. All tokens and transactions have been removed."
                     .green()
+            );
+        }
+
+        Commands::Compact => {
+            let recovered = manager.compact_storage()?;
+            println!(
+                "{}",
+                format!(
+                    "✓ Portfolio compacted. Recovered {} invalid journal line(s).",
+                    recovered
+                )
+                .green()
             );
         }
 
